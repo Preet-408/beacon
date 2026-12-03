@@ -12,6 +12,7 @@ import { useRewards } from '../../hooks/useRewards';
 import { notifyParents } from '../../api/notify';
 import { isChoreAssignedTo } from '../../types/family';
 import { pickRoutine, getTimeOfDay } from './period';
+import { resolveMemberColor } from '../../utils/calendar-colors';
 
 interface FocusViewProps {
   memberId: string;
@@ -102,13 +103,15 @@ export function FocusView({ memberId, settings, onExit }: FocusViewProps) {
   const hadItems = currentRoutineTasks.length + memberChores.length > 0;
   const allDone = hadItems && routineDone && choresDone;
 
+  const memberColor = resolveMemberColor(member);
+
   return (
-    <div className="focus-view" style={{ '--focus-accent': member.color } as CSSProperties}>
+    <div className="focus-view" style={{ '--focus-accent': memberColor } as CSSProperties}>
       <header className="focus-header">
         <div className="focus-member">
           <span
             className="focus-avatar"
-            style={{ borderColor: member.color, backgroundColor: member.color + '22' }}
+            style={{ borderColor: memberColor, backgroundColor: memberColor + '22' }}
           >
             {member.avatar}
           </span>

@@ -36,6 +36,8 @@ import OnboardingView from './components/OnboardingView';
 import { FocusView } from './components/focus/FocusView';
 import { getFocusMemberId, clearFocusMode, setDeviceFocusMember } from './focus';
 import { CalendarEvent, resolveCalendarColor } from './types';
+import { resolveEventColor } from './utils/calendar-colors';
+import { deduplicateEvents } from './utils/event-dedupe';
 import { getConfig, patchConfig } from './config';
 import { I18nContext, createI18n } from './i18n';
 
@@ -82,20 +84,41 @@ export function App() {
   // Resolve the local calendar's color the same way everywhere (user override or indigo default).
   const localCalendarColor = resolveCalendarColor(localCal.calendar.id, 0, {
     calendarColors: settings.calendarColors,
+    members,
     defaultColor: localCal.calendar.color,
+    calendarName: localCal.calendar.name,
   });
 
-  // Merge HA + local calendars and events
+  // Merge HA + local calendars and events, ensuring consistent color resolution
   const calendars = useMemo(
-    () => [{ ...localCal.calendar, color: localCalendarColor }, ...haCalendars],
-    [localCal.calendar, localCalendarColor, haCalendars],
+    () => [
+      { ...localCal.calendar, color: localCalendarColor },
+      ...haCalendars.map((cal, index) => ({
+        ...cal,
+        color: resolveCalendarColor(cal.id, index, {
+          calendarColors: settings.calendarColors,
+          members,
+          defaultColor: cal.color,
+          calendarName: cal.name,
+        }),
+      })),
+    ],
+    [localCal.calendar, localCalendarColor, haCalendars, settings.calendarColors, members],
   );
   const events = useMemo(
     () => [
       ...localCal.events.map((ev) => ({ ...ev, color: localCalendarColor })),
       ...haEvents,
-    ].sort((a, b) => a.start.localeCompare(b.start)),
-    [localCal.events, localCalendarColor, haEvents],
+    ]
+      .map((ev) => {
+        const color = resolveEventColor(ev, {
+          calendarColors: settings.calendarColors,
+          members,
+        });
+        return color === ev.color ? ev : { ...ev, color };
+      })
+      .sort((a, b) => a.start.localeCompare(b.start)),
+    [localCal.events, localCalendarColor, haEvents, settings.calendarColors, members],
   );
 
   // Route create/update/delete to local or HA based on calendar ID
@@ -153,9 +176,18 @@ export function App() {
     setHiddenCalendars(new Set(settings.permanentlyHiddenCalendars));
   }, [settings.permanentlyHiddenCalendars]);
 
+  const deduplicatedEvents = useMemo(
+    () => deduplicateEvents(events, { members, calendarColors: settings.calendarColors }),
+    [events, members, settings.calendarColors],
+  );
+
   const visibleEvents = useMemo(
-    () => events.filter((event) => !hiddenCalendars.has(event.calendarId)),
-    [events, hiddenCalendars],
+    () =>
+      deduplicateEvents(
+        events.filter((event) => !hiddenCalendars.has(event.calendarId)),
+        { members, calendarColors: settings.calendarColors },
+      ),
+    [events, hiddenCalendars, members, settings.calendarColors],
   );
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -221,7 +253,7 @@ export function App() {
   }, [dashboardDate, settings.weekStartsOn]);
 
   // Event notifications (browser + HA mobile_app)
-  useNotifications(events, client, !focusMemberId, settings.notificationMinutes);
+  useNotifications(deduplicatedEvents, client, !focusMemberId, settings.notificationMinutes);
 
   // Leaderboard is still a slide-over panel (not a full view); Chores is now
   // a real full-screen activeView (see PRD: dedicated chores screen).
@@ -714,7 +746,7 @@ export function App() {
             <div className="beacon-body beacon-body--two-col">
               <div className="beacon-body-calendar">
                 <WeekCalendar
-                  events={events}
+                  events={visibleEvents}
                   hiddenCalendars={hiddenCalendars}
                   onEventClick={handleEventClick}
                   onSlotClick={handleSlotClick}

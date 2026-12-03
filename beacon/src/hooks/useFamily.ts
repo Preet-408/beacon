@@ -1,15 +1,18 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { FamilyStore } from '../api/family';
 import { FamilyMember } from '../types/family';
+import { normalizeMembersColors } from '../utils/calendar-colors';
 
 export function useFamily() {
   const store = useMemo(() => new FamilyStore(), []);
   // Start with localStorage data immediately, then update from server
-  const [members, setMembers] = useState<FamilyMember[]>(() => store.getMembersSync());
+  const [members, setMembers] = useState<FamilyMember[]>(() =>
+    normalizeMembersColors(store.getMembersSync()),
+  );
 
   const refresh = useCallback(async () => {
     const m = await store.getMembers();
-    setMembers(m);
+    setMembers(normalizeMembersColors(m));
   }, [store]);
 
   useEffect(() => {

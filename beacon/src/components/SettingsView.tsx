@@ -29,6 +29,7 @@ import { isAddOn } from '../utils/ha-env';
 import { buildFocusUrl } from '../focus';
 import { useRoutines } from '../hooks/useRoutines';
 import { resolveCalendarColor, CALENDAR_COLOR_PRESETS } from '../types';
+import { resolveMemberColor, resolvePersonColor } from '../utils/calendar-colors';
 import { useTranslation, type TranslationKey } from '../i18n';
 
 // ---------------------------------------------------------------------------
@@ -278,7 +279,7 @@ export function SettingsView({
     setMemberForm({
       name: member.name,
       avatar: member.avatar,
-      color: member.color,
+      color: resolveMemberColor(member),
       role: member.role,
       pin: member.pin ?? '',
       calendar_entity: member.calendar_entity ?? '',
@@ -290,10 +291,11 @@ export function SettingsView({
 
   const handleSaveMember = useCallback(() => {
     if (!memberForm.name.trim()) return;
+    const trimmedName = memberForm.name.trim();
     const data = {
-      name: memberForm.name.trim(),
+      name: trimmedName,
       avatar: memberForm.avatar,
-      color: memberForm.color,
+      color: resolvePersonColor(trimmedName) ?? memberForm.color,
       role: memberForm.role,
       pin: memberForm.pin || undefined,
       calendar_entity: memberForm.calendar_entity || undefined,
@@ -897,13 +899,15 @@ export function SettingsView({
                 {t('settings.family.empty')}
               </div>
             )}
-            {members.map((member) => (
+            {members.map((member) => {
+              const memberColor = resolveMemberColor(member);
+              return (
               <div key={member.id} className="settings-fm-card">
                 <div
                   className="settings-fm-avatar"
                   style={{
-                    backgroundColor: member.color + '22',
-                    border: `2px solid ${member.color}`,
+                    backgroundColor: memberColor + '22',
+                    border: `2px solid ${memberColor}`,
                   }}
                 >
                   {member.avatar}
@@ -945,7 +949,8 @@ export function SettingsView({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           <div style={{ padding: '8px 20px 16px' }}>
             <button
@@ -975,7 +980,15 @@ export function SettingsView({
               type="text"
               className="settings-input"
               value={memberForm.name}
-              onChange={(e) => setMemberForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => {
+                const name = e.target.value;
+                const kidColor = resolvePersonColor(name);
+                setMemberForm((f) => ({
+                  ...f,
+                  name,
+                  color: kidColor ?? f.color,
+                }));
+              }}
               placeholder={t('settings.family.namePlaceholder')}
               autoFocus
             />
@@ -1171,6 +1184,7 @@ export function SettingsView({
               calendarColors: settings.calendarColors,
               members,
               defaultColor: cal.color,
+              calendarName: cal.name,
             });
             const open = colorEditId === cal.id;
 

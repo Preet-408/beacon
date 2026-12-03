@@ -2,6 +2,7 @@ import { DashboardCardProps } from '../../types/dashboard-cards';
 import { EventCard } from '../EventCard';
 import { readBoolean } from './card-config';
 import { useTranslation } from '../../i18n';
+import { resolveMemberColor } from '../../utils/calendar-colors';
 
 /** Per-member calendar grid (default layout's main content). */
 export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
@@ -37,6 +38,7 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
       {members.map((member) => {
         const memberEvents = byMember.get(member.id) || [];
         const isSelected = selectedMemberFilter === member.id;
+        const memberColor = resolveMemberColor(member);
         return (
           <section key={member.id} className={`dash-member-col ${isSelected ? 'dash-member-col--selected' : ''}`}>
             <button
@@ -48,11 +50,11 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
             >
               <span
                 className="dash-member-avatar"
-                style={{ backgroundColor: member.color + '22', borderColor: member.color }}
+                style={{ backgroundColor: memberColor + '22', borderColor: memberColor }}
               >
                 {member.avatar}
               </span>
-              <span className="dash-member-name" style={{ color: member.color }}>
+              <span className="dash-member-name" style={{ color: memberColor }}>
                 {member.name}
               </span>
             </button>

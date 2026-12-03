@@ -44,7 +44,12 @@ export function useFamilyEvents(
     const other: CalendarEvent[] = [];
 
     for (const event of todayEvents) {
-      const memberId = calToMember.get(event.calendarId);
+      const candidateIds = event.sourceCalendarIds?.length
+        ? [event.calendarId, ...event.sourceCalendarIds]
+        : [event.calendarId];
+      const memberId = candidateIds
+        .map((id) => calToMember.get(id))
+        .find((id): id is string => Boolean(id));
       if (memberId && byMember.has(memberId)) {
         byMember.get(memberId)!.push(event);
       } else {

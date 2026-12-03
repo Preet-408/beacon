@@ -193,7 +193,10 @@ export class HomeAssistantClient {
     return data.map((cal, index) => ({
       id: cal.entity_id,
       name: cal.name,
-      color: resolveCalendarColor(cal.entity_id, index, colorOptions),
+      color: resolveCalendarColor(cal.entity_id, index, {
+        ...colorOptions,
+        calendarName: cal.name,
+      }),
     }));
   }
 

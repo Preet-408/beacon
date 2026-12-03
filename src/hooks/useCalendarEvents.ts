@@ -56,7 +56,10 @@ export function useCalendarEvents(
       const cals = data.map((cal, index) => ({
         id: cal.entity_id,
         name: cal.name,
-        color: resolveCalendarColor(cal.entity_id, index, colorOptionsRef.current),
+        color: resolveCalendarColor(cal.entity_id, index, {
+          ...colorOptionsRef.current,
+          calendarName: cal.name,
+        }),
       }));
       calendarsRef.current = cals;
       setCalendars(cals);

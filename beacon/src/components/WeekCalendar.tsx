@@ -11,6 +11,7 @@ import {
   getMinutes,
 } from 'date-fns';
 import { CalendarEvent } from '../types';
+import { deduplicateEvents } from '../utils/event-dedupe';
 import { computeOverlapLayout, type OverlapLayout } from '../utils/overlap-layout';
 import { EventBlock } from './EventBlock';
 import { EventDetailsPopover } from './EventDetailsPopover';
@@ -159,7 +160,7 @@ export function WeekCalendar({ events, hiddenCalendars, onEventClick, onSlotClic
   }, [isMobile, mobileGroupIndex, maxMobileGroup]);
 
   const visibleEvents = useMemo(() => {
-    return events.filter(e => !hiddenCalendars.has(e.calendarId));
+    return deduplicateEvents(events.filter(e => !hiddenCalendars.has(e.calendarId)));
   }, [events, hiddenCalendars]);
 
   // Separate all-day / multi-day and timed events per day

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { format, parseISO, isSameDay, startOfDay } from 'date-fns';
-import { CalendarEvent } from '../types';
+import { CalendarEvent, getFullColor } from '../types';
 import { Chore, FamilyMember } from '../types/family';
 import { TaskChecklist } from './TaskChecklist';
 import { DashboardTodoItem } from '../hooks/useDashboardTasks';
@@ -49,7 +49,7 @@ export function CalendarSidebar({
               <li key={event.id} className="cal-sidebar-event">
                 <span
                   className="cal-sidebar-event-dot"
-                  style={{ background: event.color || 'var(--accent)' }}
+                  style={{ background: getFullColor(event.color) }}
                 />
                 <div className="cal-sidebar-event-info">
                   <span className="cal-sidebar-event-title">{event.title}</span>
