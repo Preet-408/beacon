@@ -35,6 +35,7 @@ export interface Theme {
 }
 
 import { skylight } from './skylight';
+import { residentGlass } from './resident-glass';
 import { midnight } from './midnight';
 import { midnightLight } from './midnight-light';
 import { nord } from './nord';
@@ -46,6 +47,7 @@ import { forest } from './forest';
 /** All available themes, ordered for display in the picker. */
 export const themes: Theme[] = [
   skylight,
+  residentGlass,
   midnight,
   midnightLight,
   nord,

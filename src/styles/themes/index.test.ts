@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { themes } from './index';
+import { themes, getTheme } from './index';
+import { residentGlass } from './resident-glass';
 
 /**
  * Regression test for the bug fixed in the icon/tokens/typography PR:
@@ -17,8 +18,36 @@ describe('themes — accent color contract', () => {
     }
   });
 
-  it('has at least the 8 themes documented in docs/design-tokens.md', () => {
-    expect(themes.length).toBeGreaterThanOrEqual(8);
+  it('every theme defines all required base colors', () => {
+    for (const theme of themes) {
+      expect(theme.colors.background, `theme "${theme.id}" background`).toBeTruthy();
+      expect(theme.colors.surface, `theme "${theme.id}" surface`).toBeTruthy();
+      expect(theme.colors.text, `theme "${theme.id}" text`).toBeTruthy();
+      expect(theme.colors.textSecondary, `theme "${theme.id}" textSecondary`).toBeTruthy();
+      expect(theme.colors.gridLines, `theme "${theme.id}" gridLines`).toBeTruthy();
+      expect(theme.colors.headerBg, `theme "${theme.id}" headerBg`).toBeTruthy();
+      expect(theme.colors.todayHighlight, `theme "${theme.id}" todayHighlight`).toBeTruthy();
+      expect(theme.colors.shadow, `theme "${theme.id}" shadow`).toBeTruthy();
+    }
+  });
+
+  it('has at least the 9 registered themes including Resident Glass', () => {
+    expect(themes.length).toBeGreaterThanOrEqual(9);
+  });
+
+  it('registers resident-glass right after skylight and resolves it via getTheme', () => {
+    const skylightIndex = themes.findIndex((t) => t.id === 'skylight');
+    const glassIndex = themes.findIndex((t) => t.id === 'resident-glass');
+    expect(skylightIndex).toBeGreaterThanOrEqual(0);
+    expect(glassIndex).toBe(skylightIndex + 1);
+    expect(getTheme('resident-glass')).toBe(residentGlass);
+    expect(residentGlass.name).toBe('Resident Glass');
+    expect(residentGlass.colors.accentForeground).toBe('#160F24');
+    expect(residentGlass.colors.brandText).toBe('#CDA6FF');
+  });
+
+  it('falls back to skylight for an unknown theme id', () => {
+    expect(getTheme('does-not-exist').id).toBe('skylight');
   });
 
   it('every theme id is unique', () => {

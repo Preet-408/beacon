@@ -52,3 +52,576 @@
   /* Layout tokens (stable across themes) */
   --radius: 12px;
 }
+
+/* Keep secondary/muted tokens dark on dark themes when theme-base is loaded */
+:root[data-theme="dark"] {
+  --bg-secondary: var(--bg-surface);
+  --bg-page: var(--bg-surface);
+  --text-muted: var(--text-secondary);
+}
+
+/* ============================================================
+   Resident Glass theme treatment (scoped to resident-glass)
+   ============================================================ */
+
+:root[data-theme-id="resident-glass"] {
+  --rg-glow-purple: rgba(181, 123, 255, 0.18);
+  --rg-glow-teal: rgba(94, 224, 200, 0.10);
+  --rg-page-bg:
+    radial-gradient(circle at 12% 10%, var(--rg-glow-purple), transparent 46%),
+    radial-gradient(circle at 88% 90%, var(--rg-glow-teal), transparent 48%),
+    var(--bg-primary);
+  --rg-blur: blur(18px) saturate(1.2);
+  --rg-surface: rgba(28, 24, 48, 0.42);
+  --rg-border: var(--grid-lines);
+  --rg-radius-card: 24px;
+  --rg-radius-control: 16px;
+  --rg-radius-pill: 999px;
+  --rg-surface-strong: rgba(20, 17, 34, 0.84);
+  --rg-surface-hover: rgba(42, 36, 72, 0.56);
+  --rg-surface-muted: rgba(14, 14, 23, 0.34);
+  --rg-input-bg: rgba(16, 14, 26, 0.62);
+  --rg-backdrop: rgba(8, 7, 16, 0.64);
+  --rg-selected-pill-bg: rgba(181, 123, 255, 0.16);
+  --rg-accent-glow: 0 8px 24px -4px rgba(181, 123, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --rg-accent-glow-hover: 0 12px 28px -4px rgba(181, 123, 255, 0.60), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --rg-modal-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.16), 0 24px 60px -12px rgba(0, 0, 0, 0.72);
+  --rg-focus-ring: 0 0 0 3px rgba(181, 123, 255, 0.35);
+  --rg-pastel-muted: rgba(22, 15, 36, 0.72);
+  --rg-error-text: color-mix(in srgb, var(--color-error) 45%, var(--text-primary));
+  --rg-error-bg: color-mix(in srgb, var(--color-error) 16%, transparent);
+  --rg-error-border: color-mix(in srgb, var(--color-error) 45%, transparent);
+  --rg-streak-bg: color-mix(in srgb, var(--event-4) 16%, transparent);
+  --rg-streak-text: var(--event-4);
+
+  /* Align surface, text, shadow, and radius tokens to Resident Glass */
+  --bg-secondary: var(--bg-surface);
+  --bg-page: var(--bg-surface);
+  --bg-card: var(--bg-surface);
+  --bg-elevated: var(--bg-surface);
+  --bg-tertiary: var(--rg-surface-hover);
+  --bg-hover: var(--rg-surface-hover);
+  --text-muted: var(--text-secondary);
+  --text-light: var(--text-secondary);
+  --shadow-sm: var(--shadow);
+  --shadow-md: var(--shadow);
+  --shadow-lg: var(--rg-modal-shadow);
+  --radius: var(--rg-radius-control);
+  --radius-sm: var(--rg-radius-control);
+  --radius-md: var(--rg-radius-control);
+  --radius-lg: var(--rg-radius-card);
+  --radius-xl: var(--rg-radius-card);
+  --radius-pill: var(--rg-radius-pill);
+
+  /* Route Intercom tokens through Resident Glass */
+  --intercom-overlay-bg: rgba(8, 7, 16, 0.72);
+  --intercom-text: var(--text-primary);
+  --intercom-card-bg: var(--rg-surface-strong);
+  --intercom-card-border: var(--rg-border);
+  --intercom-card-radius: var(--rg-radius-card);
+  --intercom-card-shadow: var(--rg-modal-shadow);
+  --intercom-quiet-bg: var(--bg-surface);
+  --intercom-quiet-text: var(--text-primary);
+  --intercom-quiet-border: var(--rg-border);
+  --intercom-room-bg: var(--bg-surface);
+  --intercom-room-border: var(--rg-border);
+  --intercom-room-radius: var(--rg-radius-control);
+}
+
+/* --- Page background with dual radial glows --- */
+[data-theme-id="resident-glass"] body,
+[data-theme-id="resident-glass"] .beacon,
+[data-theme-id="resident-glass"] .beacon-main,
+[data-theme-id="resident-glass"] .focus-view,
+[data-theme-id="resident-glass"] .focus-invalid-lock,
+[data-theme-id="resident-glass"] .focus-party,
+[data-theme-id="resident-glass"] .pair-device,
+[data-theme-id="resident-glass"] .screensaver-overlay {
+  background: var(--rg-page-bg);
+  background-attachment: fixed;
+}
+
+[data-theme-id="resident-glass"] .settings-view,
+[data-theme-id="resident-glass"] .grocery-view {
+  background: transparent;
+}
+
+/* --- Glass chrome: sidebar, header, bottom bar, navigation rails --- */
+[data-theme-id="resident-glass"] .sidebar,
+[data-theme-id="resident-glass"] .beacon-header,
+[data-theme-id="resident-glass"] .mobile-tab-bar,
+[data-theme-id="resident-glass"] .settings-nav,
+[data-theme-id="resident-glass"] .now-playing-bar,
+[data-theme-id="resident-glass"] .focus-sky {
+  background: var(--bg-header);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border-color: var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .calendar-sidebar {
+  background: var(--bg-surface);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border-left: 1px solid var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .now-playing-bar {
+  border-top: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-card) var(--rg-radius-card) 0 0;
+  box-shadow: var(--shadow);
+}
+
+/* --- Glass cards & primary surfaces (24px radius) --- */
+[data-theme-id="resident-glass"] .week-calendar,
+[data-theme-id="resident-glass"] .month-calendar,
+[data-theme-id="resident-glass"] .dash-topbar-weather,
+[data-theme-id="resident-glass"] .dash-menu-item,
+[data-theme-id="resident-glass"] .next-up-card,
+[data-theme-id="resident-glass"] .settings-group,
+[data-theme-id="resident-glass"] .timer,
+[data-theme-id="resident-glass"] .countdown-widget,
+[data-theme-id="resident-glass"] .weather-current,
+[data-theme-id="resident-glass"] .weather-forecast-card,
+[data-theme-id="resident-glass"] .weather-hourly,
+[data-theme-id="resident-glass"] .chores-member-col,
+[data-theme-id="resident-glass"] .chores-add-form,
+[data-theme-id="resident-glass"] .rewards-card,
+[data-theme-id="resident-glass"] .magic-import-draft,
+[data-theme-id="resident-glass"] .pair-device-card,
+[data-theme-id="resident-glass"] .focus-card,
+[data-theme-id="resident-glass"] .focus-calendar,
+[data-theme-id="resident-glass"] .focus-weather,
+[data-theme-id="resident-glass"] .focus-wind-note,
+[data-theme-id="resident-glass"] .focus-meter--goal,
+[data-theme-id="resident-glass"] .focus-next-preview,
+[data-theme-id="resident-glass"] .focus-view .focus-pill,
+[data-theme-id="resident-glass"] .focus-view .focus-task {
+  background: var(--bg-surface);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-card);
+  box-shadow: var(--shadow);
+}
+
+[data-theme-id="resident-glass"] .week-calendar,
+[data-theme-id="resident-glass"] .month-calendar {
+  border-radius: var(--rg-radius-card) var(--rg-radius-card) 0 0;
+}
+
+[data-theme-id="resident-glass"] .week-nav,
+[data-theme-id="resident-glass"] .month-weekdays {
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .month-day {
+  background: transparent;
+}
+
+[data-theme-id="resident-glass"] .month-day--outside {
+  background: var(--rg-surface-muted);
+}
+
+[data-theme-id="resident-glass"] .month-day--today {
+  background: var(--bg-today);
+}
+
+/* --- Glass nested items & small surfaces (16px radius) --- */
+[data-theme-id="resident-glass"] .fm-card,
+[data-theme-id="resident-glass"] .chore-card,
+[data-theme-id="resident-glass"] .unassigned-chore-card,
+[data-theme-id="resident-glass"] .lb-row,
+[data-theme-id="resident-glass"] .rewards-row,
+[data-theme-id="resident-glass"] .meals-mealie,
+[data-theme-id="resident-glass"] .meals-cell,
+[data-theme-id="resident-glass"] .meal-editor,
+[data-theme-id="resident-glass"] .timer-card,
+[data-theme-id="resident-glass"] .weather-hourly-card,
+[data-theme-id="resident-glass"] .dash-home-sensor-edit,
+[data-theme-id="resident-glass"] .focus-agenda-item,
+[data-theme-id="resident-glass"] .focus-week-day,
+[data-theme-id="resident-glass"] .focus-day-tile {
+  background: var(--bg-surface);
+  border: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-control);
+}
+
+/* --- Glass modals, popovers, panels & overlays --- */
+[data-theme-id="resident-glass"] .modal-overlay,
+[data-theme-id="resident-glass"] .month-day-popover-backdrop,
+[data-theme-id="resident-glass"] .kiosk-reveal-backdrop,
+[data-theme-id="resident-glass"] .focus-exit-backdrop,
+[data-theme-id="resident-glass"] .focus-sheet-backdrop,
+[data-theme-id="resident-glass"] .slide-panel-backdrop,
+[data-theme-id="resident-glass"] .omni-add-backdrop,
+[data-theme-id="resident-glass"] .mobile-more-backdrop {
+  background: var(--rg-backdrop);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+[data-theme-id="resident-glass"] .modal,
+[data-theme-id="resident-glass"] .month-day-popover,
+[data-theme-id="resident-glass"] .event-details-popover,
+[data-theme-id="resident-glass"] .kiosk-reveal-dialog,
+[data-theme-id="resident-glass"] .focus-exit-dialog,
+[data-theme-id="resident-glass"] .voice-assist-card,
+[data-theme-id="resident-glass"] .music-player-dropdown,
+[data-theme-id="resident-glass"] .intercom-card,
+[data-theme-id="resident-glass"] .beacon-toast {
+  background: var(--rg-surface-strong);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-card);
+  box-shadow: var(--rg-modal-shadow);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .beacon-toast {
+  border-color: var(--color-warning);
+  border-radius: var(--rg-radius-control);
+}
+
+[data-theme-id="resident-glass"] .slide-panel,
+[data-theme-id="resident-glass"] .timer-panel {
+  background: var(--rg-surface-strong);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border-left: 1px solid var(--rg-border);
+  box-shadow: var(--rg-modal-shadow);
+}
+
+[data-theme-id="resident-glass"] .mobile-more-menu,
+[data-theme-id="resident-glass"] .focus-sheet {
+  background: var(--rg-surface-strong);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-border);
+  border-bottom: none;
+  border-radius: var(--rg-radius-card) var(--rg-radius-card) 0 0;
+  box-shadow: var(--rg-modal-shadow);
+}
+
+[data-theme-id="resident-glass"] .intercom-overlay {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+[data-theme-id="resident-glass"] .intercom-rooms button,
+[data-theme-id="resident-glass"] .intercom-quiet {
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+}
+
+[data-theme-id="resident-glass"] .intercom-rooms button:hover,
+[data-theme-id="resident-glass"] .intercom-quiet:hover {
+  background: var(--rg-surface-hover);
+}
+
+/* --- Small controls (16px radius) & inputs --- */
+[data-theme-id="resident-glass"] .btn,
+[data-theme-id="resident-glass"] .settings-btn,
+[data-theme-id="resident-glass"] .week-nav-btn,
+[data-theme-id="resident-glass"] .week-nav-jump-btn,
+[data-theme-id="resident-glass"] .week-nav-today,
+[data-theme-id="resident-glass"] .calendar-view-switcher,
+[data-theme-id="resident-glass"] .settings-segment,
+[data-theme-id="resident-glass"] .event-details-popover-btn,
+[data-theme-id="resident-glass"] .month-day-popover-close,
+[data-theme-id="resident-glass"] .month-day-popover-add,
+[data-theme-id="resident-glass"] .meals-view-nav button,
+[data-theme-id="resident-glass"] .dash-menu-plan,
+[data-theme-id="resident-glass"] .meal-editor button,
+[data-theme-id="resident-glass"] .weather-retry-btn,
+[data-theme-id="resident-glass"] .weather-hourly-close,
+[data-theme-id="resident-glass"] .rewards-ask,
+[data-theme-id="resident-glass"] .rewards-actions button,
+[data-theme-id="resident-glass"] .rewards-add button,
+[data-theme-id="resident-glass"] .dash-ha-toggle,
+[data-theme-id="resident-glass"] .dash-card-picker-option,
+[data-theme-id="resident-glass"] .settings-theme-card,
+[data-theme-id="resident-glass"] .fm-role-toggle,
+[data-theme-id="resident-glass"] .lb-period-toggle,
+[data-theme-id="resident-glass"] .focus-mine-glyph,
+[data-theme-id="resident-glass"] .focus-swatch,
+[data-theme-id="resident-glass"] .focus-emoji-pick,
+[data-theme-id="resident-glass"] .focus-sheet-close {
+  border-radius: var(--rg-radius-control);
+  border-color: var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .form-input,
+[data-theme-id="resident-glass"] .form-select,
+[data-theme-id="resident-glass"] .form-textarea,
+[data-theme-id="resident-glass"] .settings-input,
+[data-theme-id="resident-glass"] .settings-select,
+[data-theme-id="resident-glass"] .settings-time-input,
+[data-theme-id="resident-glass"] .grocery-view-select,
+[data-theme-id="resident-glass"] .grocery-view-input,
+[data-theme-id="resident-glass"] .voice-assist-input,
+[data-theme-id="resident-glass"] .meal-editor-field input,
+[data-theme-id="resident-glass"] .meal-editor-field select,
+[data-theme-id="resident-glass"] .meal-editor-field textarea,
+[data-theme-id="resident-glass"] .pair-device-field input,
+[data-theme-id="resident-glass"] .rewards-add input {
+  background-color: var(--rg-input-bg);
+  border: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-control);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .voice-assist-mic,
+[data-theme-id="resident-glass"] .voice-assist-type,
+[data-theme-id="resident-glass"] .omni-add-action-icon {
+  background: var(--rg-surface-strong);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-border);
+  box-shadow: var(--shadow);
+}
+
+/* --- Pills & chips (999px radius) --- */
+[data-theme-id="resident-glass"] .filter-pill,
+[data-theme-id="resident-glass"] .dash-day-nav-today,
+[data-theme-id="resident-glass"] .dash-view-tab-btn,
+[data-theme-id="resident-glass"] .dash-card-add-float,
+[data-theme-id="resident-glass"] .guest-badge,
+[data-theme-id="resident-glass"] .demo-badge,
+[data-theme-id="resident-glass"] .streak-badge,
+[data-theme-id="resident-glass"] .chores-assign-btn,
+[data-theme-id="resident-glass"] .rewards-member,
+[data-theme-id="resident-glass"] .timer-modes,
+[data-theme-id="resident-glass"] .timer-mode-btn,
+[data-theme-id="resident-glass"] .timer-sound-btn,
+[data-theme-id="resident-glass"] .timer-preset,
+[data-theme-id="resident-glass"] .timer-start-btn,
+[data-theme-id="resident-glass"] .timer-name-input,
+[data-theme-id="resident-glass"] .music-player-selector-btn,
+[data-theme-id="resident-glass"] .meals-mealie-badge,
+[data-theme-id="resident-glass"] .focus-card-badge,
+[data-theme-id="resident-glass"] .focus-done-chip,
+[data-theme-id="resident-glass"] .focus-due,
+[data-theme-id="resident-glass"] .focus-did-it,
+[data-theme-id="resident-glass"] .task-checklist-assignee {
+  border-radius: var(--rg-radius-pill);
+}
+
+[data-theme-id="resident-glass"] .filter-pill {
+  background: var(--bg-surface);
+  border: 1px solid var(--rg-border);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+}
+
+[data-theme-id="resident-glass"] .filter-pill--active {
+  background: var(--rg-selected-pill-bg);
+  border-color: var(--accent);
+}
+
+/* --- Primary buttons & floating add (+) button --- */
+[data-theme-id="resident-glass"] .btn--primary,
+[data-theme-id="resident-glass"] .settings-btn--primary,
+[data-theme-id="resident-glass"] .event-details-popover-btn--primary,
+[data-theme-id="resident-glass"] .month-day-popover-add,
+[data-theme-id="resident-glass"] .meal-editor-primary,
+[data-theme-id="resident-glass"] .weather-retry-btn,
+[data-theme-id="resident-glass"] .omni-add-fab,
+[data-theme-id="resident-glass"] .btn--fab,
+[data-theme-id="resident-glass"] .grocery-view-add-btn:not(:disabled),
+[data-theme-id="resident-glass"] .music-control-btn--play,
+[data-theme-id="resident-glass"] .now-playing-btn--play,
+[data-theme-id="resident-glass"] .voice-assist-mic--hot {
+  background: var(--accent);
+  color: var(--color-on-accent);
+  border-color: transparent;
+  box-shadow: var(--rg-accent-glow);
+}
+
+[data-theme-id="resident-glass"] .btn--primary:hover,
+[data-theme-id="resident-glass"] .settings-btn--primary:hover,
+[data-theme-id="resident-glass"] .event-details-popover-btn--primary:hover,
+[data-theme-id="resident-glass"] .month-day-popover-add:hover,
+[data-theme-id="resident-glass"] .meal-editor-primary:hover,
+[data-theme-id="resident-glass"] .weather-retry-btn:hover,
+[data-theme-id="resident-glass"] .omni-add-fab:hover,
+[data-theme-id="resident-glass"] .btn--fab:hover,
+[data-theme-id="resident-glass"] .grocery-view-add-btn:not(:disabled):hover,
+[data-theme-id="resident-glass"] .music-control-btn--play:hover,
+[data-theme-id="resident-glass"] .now-playing-btn--play:hover {
+  background: var(--accent);
+  color: var(--color-on-accent);
+  border-color: transparent;
+  opacity: 1;
+  filter: brightness(1.08);
+  box-shadow: var(--rg-accent-glow-hover);
+}
+
+/* Accent controls that previously fell back to Skylight blue */
+[data-theme-id="resident-glass"] .week-header-day--today .week-header-day-number,
+[data-theme-id="resident-glass"] .month-day--today .month-day-number,
+[data-theme-id="resident-glass"] .month-day--today .month-day-number:hover,
+[data-theme-id="resident-glass"] .fm-role-btn--active,
+[data-theme-id="resident-glass"] .lb-period-btn--active,
+[data-theme-id="resident-glass"] .toggle--on {
+  background: var(--accent);
+  color: var(--color-on-accent);
+}
+
+[data-theme-id="resident-glass"] .week-header-day--today .week-header-day-number,
+[data-theme-id="resident-glass"] .month-day--today .month-day-number {
+  box-shadow: var(--rg-accent-glow);
+}
+
+[data-theme-id="resident-glass"] .week-header-day--today .week-header-day-name,
+[data-theme-id="resident-glass"] .music-player-dropdown-item--active {
+  color: var(--color-brand-text, var(--accent));
+}
+
+[data-theme-id="resident-glass"] .toggle--on .toggle-knob {
+  background: var(--color-on-accent);
+}
+
+[data-theme-id="resident-glass"] .music-progress-fill,
+[data-theme-id="resident-glass"] .music-volume-slider::-webkit-slider-thumb,
+[data-theme-id="resident-glass"] .music-volume-slider::-moz-range-thumb,
+[data-theme-id="resident-glass"] .now-playing-volume-slider::-webkit-slider-thumb,
+[data-theme-id="resident-glass"] .now-playing-volume-slider::-moz-range-thumb {
+  background: var(--accent);
+}
+
+/* --- Selected sidebar & navigation items --- */
+[data-theme-id="resident-glass"] .sidebar-icon {
+  border-radius: var(--rg-radius-pill);
+  color: var(--text-secondary);
+}
+
+[data-theme-id="resident-glass"] .sidebar-icon:hover {
+  background: var(--rg-surface-hover);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .sidebar-icon--active {
+  background: var(--rg-selected-pill-bg);
+  color: var(--color-brand-text, var(--accent));
+  border-radius: var(--rg-radius-pill);
+}
+
+[data-theme-id="resident-glass"] .sidebar-icon--active::before {
+  background: var(--accent);
+}
+
+[data-theme-id="resident-glass"] .mobile-tab--active,
+[data-theme-id="resident-glass"] .sidebar-nav-btn--active {
+  background: var(--rg-selected-pill-bg);
+  color: var(--color-brand-text, var(--accent));
+  border-radius: var(--rg-radius-pill);
+}
+
+[data-theme-id="resident-glass"] .settings-nav-item--active {
+  background: var(--rg-selected-pill-bg);
+  color: var(--color-brand-text, var(--accent));
+  border-left-color: var(--accent);
+}
+
+/* --- Focus-visible outlines (keyboard & D-pad accessibility) --- */
+[data-theme-id="resident-glass"] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-text, var(--accent));
+  outline-offset: 2px;
+  box-shadow: var(--rg-focus-ring);
+}
+
+[data-theme-id="resident-glass"] .form-input:focus,
+[data-theme-id="resident-glass"] .form-select:focus,
+[data-theme-id="resident-glass"] .form-textarea:focus,
+[data-theme-id="resident-glass"] .settings-input:focus,
+[data-theme-id="resident-glass"] .settings-select:focus,
+[data-theme-id="resident-glass"] .settings-time-input:focus {
+  border-color: var(--accent);
+  box-shadow: var(--rg-focus-ring);
+}
+
+/* --- Contrast & dark-glass harmony for events, alerts, screensaver & Kid Display --- */
+[data-theme-id="resident-glass"] .event-block {
+  border: 1px solid var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .event-card-title,
+[data-theme-id="resident-glass"] .event-block-title,
+[data-theme-id="resident-glass"] .month-event-chip,
+[data-theme-id="resident-glass"] .month-popover-event {
+  color: var(--color-on-accent);
+}
+
+[data-theme-id="resident-glass"] .event-card-calendar,
+[data-theme-id="resident-glass"] .event-card-time,
+[data-theme-id="resident-glass"] .event-card-location,
+[data-theme-id="resident-glass"] .event-block-time,
+[data-theme-id="resident-glass"] .event-block-location,
+[data-theme-id="resident-glass"] .month-popover-event-time {
+  color: var(--rg-pastel-muted);
+}
+
+[data-theme-id="resident-glass"] .modal-error {
+  background: var(--rg-error-bg);
+  border-color: var(--rg-error-border);
+  color: var(--rg-error-text);
+}
+
+[data-theme-id="resident-glass"] .pair-device-error,
+[data-theme-id="resident-glass"] .kid-task-photo-error,
+[data-theme-id="resident-glass"] .meal-editor-danger {
+  color: var(--rg-error-text);
+}
+
+[data-theme-id="resident-glass"] .streak-badge {
+  background: var(--rg-streak-bg);
+  color: var(--rg-streak-text);
+}
+
+[data-theme-id="resident-glass"] .screensaver-time {
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .screensaver-date {
+  color: var(--text-secondary);
+}
+
+[data-theme-id="resident-glass"] .focus-view--evening .focus-sky,
+[data-theme-id="resident-glass"] .focus-view--winddown .focus-sky {
+  background: var(--bg-header);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .focus-view--winddown:not(.focus-view--night) {
+  --bg-surface: var(--rg-surface);
+  background: var(--rg-page-bg);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .focus-view--evening .focus-greeting,
+[data-theme-id="resident-glass"] .focus-view--winddown .focus-greeting,
+[data-theme-id="resident-glass"] .focus-view--evening .focus-date,
+[data-theme-id="resident-glass"] .focus-view--winddown .focus-date,
+[data-theme-id="resident-glass"] .focus-all-done-soon {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+
+[data-theme-id="resident-glass"] .focus-all-done-title {
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .focus-speak {
+  background: var(--rg-surface-strong);
+  border: 1px solid var(--rg-border);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .focus-view .focus-pill,
+[data-theme-id="resident-glass"] .focus-view .focus-task {
+  border-left: 4px solid var(--focus-accent, var(--accent));
+}
