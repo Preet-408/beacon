@@ -2,11 +2,15 @@ import { DashboardCardProps } from '../../types/dashboard-cards';
 import { EventCard } from '../EventCard';
 import { readBoolean } from './card-config';
 import { useTranslation } from '../../i18n';
+import { resolveMemberColor } from '../../utils/calendar-colors';
 
 /** Per-member calendar grid (default layout's main content). */
 export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
   const { t } = useTranslation();
-  const { members, byMember, other, todayEvents, onEventClick, selectedMemberFilter, toggleMemberFilter, isViewingToday } = context;
+  const { members, byMember, other, todayEvents, onEventClick, selectedMemberFilter, toggleMemberFilter, isViewingToday, eventsLoading } = context;
+  const emptyLabel = eventsLoading
+    ? t('dashboard.eventsLoading')
+    : (isViewingToday ? t('dashboard.nothingScheduledToday') : t('dashboard.nothingScheduledThisDay'));
   const showOther = readBoolean(config, 'show_other', true);
 
   const hasMemberCalendars = members.some(
@@ -19,7 +23,9 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
       <div className="dash-events-fallback">
         <div className="dashboard-events-scroll">
           {todayEvents.length === 0 ? (
-            <div className="dashboard-empty">{t('dashboard.nothingScheduledOpen')}</div>
+            <div className="dashboard-empty" aria-busy={eventsLoading || undefined}>
+              {eventsLoading ? t('dashboard.eventsLoading') : t('dashboard.nothingScheduledOpen')}
+            </div>
           ) : (
             <div className="dashboard-events-list">
               {todayEvents.map((event) => (
@@ -37,6 +43,7 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
       {members.map((member) => {
         const memberEvents = byMember.get(member.id) || [];
         const isSelected = selectedMemberFilter === member.id;
+        const memberColor = resolveMemberColor(member);
         return (
           <section key={member.id} className={`dash-member-col ${isSelected ? 'dash-member-col--selected' : ''}`}>
             <button
@@ -48,18 +55,18 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
             >
               <span
                 className="dash-member-avatar"
-                style={{ backgroundColor: member.color + '22', borderColor: member.color }}
+                style={{ backgroundColor: memberColor + '22', borderColor: memberColor }}
               >
                 {member.avatar}
               </span>
-              <span className="dash-member-name" style={{ color: member.color }}>
+              <span className="dash-member-name" style={{ color: memberColor }}>
                 {member.name}
               </span>
             </button>
             <div className="dash-member-events">
               {memberEvents.length === 0 ? (
-                <div className="dash-member-empty">
-                  {isViewingToday ? t('dashboard.nothingScheduledToday') : t('dashboard.nothingScheduledThisDay')}
+                <div className="dash-member-empty" aria-busy={eventsLoading || undefined}>
+                  {emptyLabel}
                 </div>
               ) : (
                 memberEvents.map((event) => (

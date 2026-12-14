@@ -1,10 +1,49 @@
 ---
 title: "FAQ"
-description: "Answers to 20+ common questions about Beacon — calendar support, hardware, privacy, features, and troubleshooting."
+description: "Answers to common questions about Beacon: cost, Beacon vs Skylight Calendar, which tablets work, offline use, where your data lives, updates, features and troubleshooting."
 order: 3
+faqSection: "Quick answers"
 ---
 
 # Frequently Asked Questions
+
+---
+
+## Quick answers
+
+### What is Beacon?
+
+Beacon is a free, open-source family command center for a wall-mounted tablet or spare screen. It shows your shared calendar, chores, today's meals, lists, photos and weather, and runs on your own network as a Home Assistant add-on or a Docker container.
+
+### How much does Beacon cost?
+
+**Nothing.** Beacon is free and MIT-licensed, with no subscription, premium tier or account. Your only costs are a display (a tablet you already own works) and whatever runs Home Assistant or Docker.
+
+### How is Beacon different from Skylight Calendar?
+
+Skylight Calendar comes on its own screen that you buy, and photos, meal planning and some other features need a Calendar Plus subscription ($79 a year). Beacon runs in any tablet's browser, stores its data on your own Home Assistant server or Docker host, and has no paid tier. The trade-off is that you set it up yourself. See [Beacon vs Skylight Calendar](/docs/getting-started/skylight-alternative/).
+
+### Which tablets work?
+
+**Any tablet or screen with a modern web browser.** Popular picks are an Amazon Fire HD, a Samsung Galaxy Tab or a Lenovo Tab, usually with Fully Kiosk Browser on Android. An old monitor with a Raspberry Pi works too. See [Deployment](/docs/getting-started/deployment/) for hardware with prices.
+
+### Does Beacon work offline?
+
+**Mostly.** Beacon runs entirely on your local network and never needs its own cloud service. The display keeps a local copy of its data, and the built-in fonts and themes need no internet. Anything that comes from the internet still needs it: Google Calendar sync and weather reach you through Home Assistant, and Google Fonts are downloaded when you pick one.
+
+### Where does my family's data live?
+
+**On your own server.** Beacon runs on your Home Assistant server or Docker host and keeps family members, chores, settings and meal plans in its `/data` folder there, with a copy in each display's browser. There's no Beacon account or cloud service, and no telemetry or analytics. Beacon talks only to your Home Assistant instance and its own server on your network. From Beacon 1.54.3, a device that hasn't paired can read only your family name, theme and auto dark mode setting, never tokens or your family's data. For Magic Import, the one exception, see [Does Beacon send my data anywhere?](#does-beacon-send-my-data-anywhere). For keeping Beacon's port on your LAN, see [Should I expose Beacon to the internet?](#should-i-expose-beacon-to-the-internet).
+
+### Should I expose Beacon to the internet?
+
+**No.** Before Beacon 1.54.0, anyone who could reach Beacon's port could use its Home Assistant access (see the [security advisory](https://github.com/asachs01/beacon/security/advisories/GHSA-rj98-fx8p-896h)). Update to **1.54.3** or later and [pair your devices](/docs/getting-started/pairing/). Even unpaired, a device that reaches the port can read the small setup file the pairing screen loads. From Beacon 1.54.3 that's only your family name, the theme and whether auto dark mode is on; earlier versions also included Beacon's Home Assistant address (standalone and Docker installs) and a few more display settings. It can't read tokens or your family's data. Even then, keep Beacon's port on your trusted home network (your LAN) and never forward it to the internet or expose it beyond your LAN. In the add-on, use the Home Assistant sidebar panel (ingress) where you can; it sits behind your Home Assistant login. If you need remote access, use the add-on's ingress panel, Home Assistant's own remote access, a VPN, or a reverse proxy that requires authentication.
+
+From Beacon **1.54.0**, a device that opens Beacon directly on its port pairs once first. See [Pairing a device](/docs/getting-started/pairing/).
+
+### How do I update Beacon?
+
+On the add-on, go to **Settings → Add-ons → Beacon** and click **Update**. For Docker, rolling back, and fixing a failed update, see [Updating and Troubleshooting](/docs/getting-started/updating/).
 
 ---
 
@@ -20,19 +59,21 @@ Beacon also works with **any calendar source** Home Assistant supports, includin
 
 **Yes.** Beacon supports full CRUD operations on calendar events. Tap the + button or a time slot to create events. Tap an existing event to edit or delete it. You can even drag events to reschedule them. See [Calendar](/docs/features/calendar/).
 
+### Can Beacon add events from a text or email I paste in?
+
+**Yes.** Pasted text needs Beacon **1.47.0** or later. Photos and PDFs need Beacon **1.49.0** or later, and Home Assistant **2025.8** or newer. Open **Import** on the dashboard or calendar, paste the text or add one photo or PDF, review the drafts, and approve them with a family PIN when one is set. Skylight Calendar's Calendar Plus Magic Import can also take forwarded emails; Beacon still does not, so that gap is not fully closed. Beacon's import is free, approved with the family PIN, and pasted text (and text PDFs) can use a local parser. The paste and review screens name the Home Assistant conversation agent or AI Task entity and its entity id, and label it local, cloud, or may be cloud. Pasted text is processed by your Home Assistant conversation agent, or a local parser. Photos and scanned PDFs are processed by your Home Assistant AI Task entity. A cloud AI Task entity sends the file to that provider. **Settings → Display → Magic Import: use Home Assistant conversation agent** is on by default; turning it off forces the local parser and turns photo and scan import off. **Magic Import: AI Task entity for photos** is empty until you pick an `ai_task` entity. Beacon itself sends the text nowhere, and sends the file nowhere else. See [Magic Import](/docs/features/magic-import/).
+
 ### Does Beacon send my data anywhere?
 
-**No.** Beacon runs entirely on your local network. It communicates only with your Home Assistant instance — never with any external server. There is no telemetry, analytics, or cloud dependency.
+**No, with one caveat.** Beacon itself sends nothing to outside servers. It runs on your local network and talks only to your Home Assistant instance. There is no telemetry, analytics, or cloud dependency of Beacon's own.
+
+The exception is [Magic Import](/docs/features/magic-import/). Only if Magic Import is on, and your Home Assistant conversation agent is a cloud service, does Home Assistant send the pasted text to that provider. A photo or scanned PDF is processed by your Home Assistant AI Task entity. Beacon itself sends the file nowhere else. It briefly uploads the file to Home Assistant's local media source for the task and deletes it afterward, and the review screen tells you if that delete fails. If that entity is a cloud service, Home Assistant sends the file to that provider. To force the local parser, turn off **Settings → Display → Magic Import: use Home Assistant conversation agent**. That also turns photo and scan import off. The AI Task entity for photos is empty until you choose one.
 
 Data flow: `Google/CalDAV -> Home Assistant -> Beacon (local only)`
 
-### Is there a subscription?
-
-**No.** Beacon is free and open-source under the MIT license. No subscriptions, no premium tiers, no free trial.
-
 ### Can I use this without Home Assistant?
 
-Not currently. Beacon relies on Home Assistant for calendar data, weather, media players, and grocery integrations. If you do not have Home Assistant, [HA OS](https://www.home-assistant.io/installation/) is free and runs on a Raspberry Pi, old PC, or virtual machine.
+**Partly.** Beacon has a standalone mode with its own local calendar, lists and tasks, so it works without Home Assistant. Google Calendar sync, weather, music control and grocery integrations all come through Home Assistant, though, so you'd miss those. [HA OS](https://www.home-assistant.io/installation/) is free and runs on a Raspberry Pi, old PC or virtual machine.
 
 ---
 
@@ -51,6 +92,14 @@ See [Deployment](/docs/getting-started/deployment/) for detailed hardware recomm
 
 **Yes, but it is not ideal.** Beacon has a mobile-responsive layout with a bottom tab bar. It works on phones, but the experience is designed for landscape tablets and wall-mounted displays. On phones, the calendar week view is cramped and some features are behind the "More" menu.
 
+### Is there an Android app?
+
+**Yes, as a sideloaded APK.** Every release since v1.42.0 attaches a signed `beacon-vX.Y.Z.apk` and its checksum. It isn't in the Play Store yet. From Beacon 1.59.0, it can connect to the Beacon add-on with device pairing, or straight to Home Assistant with your Home Assistant URL and a token. See [Install the Android app](/docs/getting-started/android/). A browser in kiosk mode (Fully Kiosk Browser) still works too.
+
+### Can the Android app show my add-on's chores, lists and calendars?
+
+**Yes, from Beacon 1.59.0 on both the app and the add-on.** First map the add-on's `3000/tcp` port ([how](/docs/getting-started/pairing/#open-the-add-on-without-a-home-assistant-login)). Then install the new APK, choose **I run the Beacon add-on** on the first screen, enter the add-on URL with its port (usually `http://homeassistant.local:3000`), and pair with a family PIN or the 6-digit code from the add-on log. No Home Assistant long-lived token is needed, and from then on the app shows the add-on's lists, chores, photos and the rest of your dashboard. To switch modes later, use **Settings → About → Disconnect / switch mode**. See [Connect to the Beacon add-on](/docs/getting-started/android/#connect-to-the-beacon-add-on). If the app can't connect, you can still open the same port 3000 address in the phone's browser and pair there. In **Connect directly to Home Assistant** mode, and in apps older than 1.59.0, Beacon's data stays on the device, so the add-on's data doesn't appear.
+
 ### Does it work in portrait mode?
 
 Beacon is designed for **landscape displays** (16:9 or 16:10). In portrait mode, the layout works but some views (especially the week calendar) are not optimized for the narrower width.
@@ -63,33 +112,69 @@ Beacon is designed for **landscape displays** (16:9 or 16:10). In portrait mode,
 
 ## Features
 
-### Can I show photos like Skylight?
+### Can I show photos like Skylight Calendar?
 
-**Yes.** Beacon has a built-in photo frame with slideshow, crossfade transitions, clock/date overlay, and music controls on top. Add photos to your HA media directory and configure the photo directory. See [Photos](/docs/features/photos/).
+**Yes.** Beacon has a built-in photo frame with slideshow, crossfade transitions, clock/date overlay, and music controls on top. Photos can come from your HA media directory, any Home Assistant media folder (Immich, a NAS), or Google Photos shared-album links (1.44.0 and later). See [Photos](/docs/features/photos/).
 
 ### Does it have a dark mode?
 
-**Yes.** Beacon ships with 7 themes, including 4 dark themes: Midnight, Dracula, Monokai, and (partially dark) Nord. There is also an "Auto" mode that switches between Skylight (light) and Midnight (dark) based on time of day. See [Themes](/docs/customization/themes/).
+**Yes.** Beacon ships with 8 themes, including 3 dark themes: Beacon Dark, Dracula, and Monokai. There is also an "Auto" mode that switches between Skylight (light) and Beacon Dark (dark) based on time of day. See [Themes](/docs/customization/themes/). To dim the wall on a schedule, see [Night mode](/docs/features/night-mode/).
+
+### Can Beacon dim the screen at night?
+
+**Yes, from 1.50.0.** Open **Settings → Display → Night mode** and turn it on. It is off by default. You set start and end times in the device's local clock (overnight windows work; the default is 9:00 PM to 6:30 AM), or use a manual On or Off override. While it is on, Beacon switches to the Beacon Dark theme and dims the dashboard with an overlay. An optional Clock only screen shows a large clock and the date. A tap brings the dashboard back for 60 seconds. A finished countdown timer wakes the screen and holds it until the alarm is dismissed, for at least 60 seconds. Beacon does not ship a plugin that changes the tablet's hardware brightness; a typical install only uses the overlay. This is separate from the idle [Screen Saver](/docs/features/screensaver/). See [Night mode](/docs/features/night-mode/).
 
 ### Can multiple family members use it?
 
 **Yes.** Add up to 8 family members with custom avatars, colors, and roles. Each member's chores and streaks are tracked independently. The leaderboard shows earnings per member. See [Family Members](/docs/features/family/).
 
+### Can a babysitter use Beacon without full access?
+
+**Yes, from 1.51.0.** Set a guest PIN under **Settings → Display → Guest mode**. It is empty by default. The same hidden-corner gesture plus that PIN starts guest mode, and a **Guest** badge stays on the screen. Guest mode hides Settings, family and rewards changes, Magic Import, event create/edit/delete, and calendars marked **Hide from guests**. Meals, photos, music, and the leaderboard stay visible. A guest can still check off chores and tasks, add grocery items, and use timers. Chores they check off still count for points and streaks, and show **Checked off by Guest** on chore rows (Home Assistant to-do items don't get the label). From 1.52.0, an unassigned guest check-off is recorded as Guest and earns no points. Guests can earn rewards but cannot redeem them. Guests can always leave guest mode from inside the app: a family PIN leaves it, or the guest PIN when no family PIN is set. Guest mode only limits what this Beacon screen shows. It is not a security boundary. Home Assistant and the API stay reachable on the network. See [Guest mode](/docs/features/guest-mode/).
+
 ### Can kids earn money for doing chores?
 
 **Yes.** Each chore can have a dollar value (e.g., $1.00). When a family member completes a chore, the value is tracked. The Leaderboard shows total earnings by week or month. See [Chores](/docs/features/chores/).
 
+### Can Beacon turn off Wi-Fi or the TV until chores are done?
+
+**Yes, from 1.45.0.** For each child, pick a Home Assistant switch, input boolean, light, or fan under **Settings > Family Members**. Beacon turns that entity on when the child finishes today's chores, and off when a chore is unchecked, at the chore reset time (local midnight when that time is unset), and when Beacon restarts. Existing settings are left as they are. See [Chore privileges](/docs/features/chore-privileges/).
+
+### Can I talk to Beacon?
+
+**Yes, from 1.46.0.** The wall has a hold-to-talk button under **Settings > Display > Voice button**. The microphone only works when Beacon is opened over HTTPS or on localhost; many wall tablets use plain HTTP, and on those only the text box shows. Phrases like "Mark X as done" complete a chore in Beacon's chore chart. See [Press-to-talk](/docs/features/press-to-talk/).
+
 ### Can I control music from the display?
 
-**Yes.** Beacon controls any media player entity in Home Assistant — Sonos, Google Home, Music Assistant, Chromecast, etc. You get play/pause, skip, volume, album art, and a progress bar. A "Now Playing" bar appears on all views when music is active. See [Music](/docs/features/music/).
+**Yes.** Beacon controls any media player entity in Home Assistant — Sonos, Google Home, Music Assistant, Chromecast, etc. You get play/pause, skip, volume, album art, and a progress bar. A "Now Playing" bar appears on other views when the Music tab is on and music is playing. It stays hidden when Music is switched off under Settings → Appearance → Sidebar Tabs. See [Music](/docs/features/music/).
 
 ### Can I set timers?
 
 **Yes.** Beacon has a built-in timer with countdown (1, 5, 10, 15, 30 minute presets) and stopwatch modes. The countdown plays an audio alert when finished. See [Timer](/docs/features/timer/).
 
+### Can Beacon plan our meals?
+
+**Yes, from 1.48.0.** Open **Meals** in the sidebar for a week grid of Breakfast, Lunch, Dinner, and Snack, or edit today from the dashboard Menu card (the card stays visible when nothing is planned yet). You can name a meal, add notes, tie it to a Beacon recipe, and add that recipe's ingredients to the grocery list. An assistant can also set meals through Beacon's MCP server: by default it adds or updates only the meals you send, and a null or empty name clears that one slot. See [Meals](/docs/features/meals/).
+
 ### Does it have a grocery list?
 
-**Yes.** Beacon integrates with Grocy and AnyList through Home Assistant. You can view your shopping list, add items, check them off, and see expiring product alerts. See [Grocery](/docs/features/grocery/).
+**Yes.** The Grocery view shows Home Assistant to-do lists, including AnyList lists. From **1.52.1**, turning on **Grocy Integration** also adds a list named **Grocy**, and checking items off on that list writes back to Grocy. See [Grocery](/docs/features/grocery/).
+
+### Does Beacon work with Grocy?
+
+**Yes, from 1.52.0, through the [HACS Grocy integration](https://github.com/custom-components/grocy).** Open **Settings → Integrations → Grocy**. **Grocy Integration** lets [Magic Import](/docs/features/magic-import/) add items to Grocy's shopping list. Optional **Expiring products** and **Low stock** dashboard cards (off by default) read `binary_sensor.grocy_expiring_products` and `binary_sensor.grocy_missing_products`. From 1.52.1, with Grocy Integration on, the Grocery screen includes a list named Grocy and check-offs on that list write the shopping-list done flag. The expiring card shows only items due within 3 days. Beacon does not sync Grocy chores or Grocy's meal plan; it has its own [chores](/docs/features/chores/) and [meal planner](/docs/features/meals/). See [Grocery](/docs/features/grocery/).
+
+### Can Beacon show Home Assistant sensors?
+
+**Yes, from 1.53.0.** Turn on **Home sensors card** under **Settings → Integrations → Home sensors**, pick the entities, then add the **Home sensors** card in dashboard edit mode. It is read-only on purpose: it does not toggle devices, call services, or show camera feeds. Updates arrive live over the Home Assistant websocket. If an entity is unavailable or has not updated in 3 hours, the card says so instead of showing an old value. The card is hidden from guests and is not on Kid Display. See [Home sensors](/docs/features/home-sensors/).
+
+### Why does Beacon say a Home Assistant call is not allowed?
+
+**Since 1.53.1, Beacon only passes along the Home Assistant calls its own screens use.** Anything else gets a 403 error that says the call is **not allowed by Beacon**. Toggles need the entity on an HA Toggle card (leave **Edit Dashboard** so the layout saves). Chore privileges need the entity set as the child's **Privilege switch**. Music needs a **Default Player** in **Settings → Integrations**. Scripts, shell commands, and calls aimed at an area, device, label, or floor are always refused. See [Home Assistant calls Beacon allows](/docs/reference/ha-calls/).
+
+### Why is Beacon asking me to pair this device?
+
+**From Beacon 1.54.0, a device that opens Beacon directly on its port pairs once.** That covers Docker and standalone installs and any add-on where you mapped the dashboard port (`3000/tcp`, see [Open the add-on without a Home Assistant login](/docs/getting-started/pairing/#open-the-add-on-without-a-home-assistant-login)). Enter a family PIN or the 6-digit pairing code. The code is printed in the Beacon log at startup (`Beacon pairing code: NNNNNN`) and shown in **Settings → Devices** on a screen that's already paired. After you pair, the device stays paired until you choose **Revoke** in **Settings → Devices**. Opening Beacon from the Home Assistant sidebar needs no pairing. From Beacon 1.54.2, anything beyond the pairing screen needs a paired device or an access token; automations that send `beacon_token` keep working. After an update, a wall tablet that opens Beacon directly shows the pairing screen once. From Beacon 1.59.0, the Android app pairs the same way when you choose **I run the Beacon add-on**; in **Connect directly to Home Assistant** mode it never pairs. See [Pairing a device](/docs/getting-started/pairing/).
 
 ### Does it send notifications?
 
@@ -104,7 +189,7 @@ See [Notifications](/docs/features/notifications/) for setup details, permission
 
 ### Does it prevent screen burn-in?
 
-**Yes.** After 5 minutes of inactivity, the screen dims. After 10 minutes, a clock screensaver appears that repositions every 30 seconds to prevent burn-in. See [Screen Saver](/docs/features/screensaver/).
+**Yes.** After 5 minutes of inactivity the screensaver appears. That delay is `screenSaverTimeout` (Screen Saver After), and the default is 5 minutes. Dim After is a separate setting. The default mode is a clock that repositions every 30 seconds. You can switch it to a photo slideshow, or photos with that clock, under Settings → Display. Photo modes use the Photos source, interval, and transition, and fall back to the clock if no photos load. See [Screen Saver](/docs/features/screensaver/).
 
 ---
 
@@ -112,7 +197,7 @@ See [Notifications](/docs/features/notifications/) for setup details, permission
 
 ### How do I change the theme?
 
-Click the palette icon at the bottom of the sidebar. A dropdown shows all 7 themes plus Auto mode. Click to apply immediately. See [Themes](/docs/customization/themes/).
+Click the palette icon at the bottom of the sidebar. A dropdown shows all 8 themes plus Auto mode. Click to apply immediately. See [Themes](/docs/customization/themes/).
 
 ### How do I change the family name?
 
@@ -124,7 +209,7 @@ Set the `weather_entity` option to your HA weather entity ID (e.g., `weather.hom
 
 ### How do I connect multiple calendars?
 
-Add multiple calendar integrations in Home Assistant (Google Calendar, CalDAV, Local Calendar, etc.). Beacon discovers all `calendar.*` entities automatically. Use the filter pills above the calendar to show/hide specific calendars.
+Add multiple calendar integrations in Home Assistant (Google Calendar, CalDAV, Local Calendar, etc.). Beacon discovers all `calendar.*` entities automatically. Tap a filter pill above the calendar to hide or show that calendar. The pill stays, so you can tap it again. To remove a calendar entirely, turn it off under Settings → Calendar → Connected Calendars.
 
 ### How do I set up family members?
 
@@ -134,12 +219,21 @@ Click the gear icon in the sidebar to open the Family Members modal. Click "+ Ad
 
 **Beacon's own sidebar**: Enable **Kiosk Mode** in **Settings > Display**. This hides Beacon's sidebar entirely and uses a full-width layout. (Fixed in [PR #51](https://github.com/asachs01/beacon/pull/51) — earlier versions had a non-functional toggle.)
 
+Nothing is shown until you reveal it. **Reveal navigation gesture** (same screen, on by default) is the way back:
+
+- **Touch or mouse**: long-press the top corner for about 2 seconds, or tap that corner 3 times quickly. The corner is the top-left, or the top-right when the sidebar position is set to the right.
+- **Keyboard**: hold Escape for about 2 seconds (outside a text field). You can also focus the same corner and hold Enter or Space, or press it 3 times quickly.
+
+The sidebar stays up for about 15 seconds after the last tap, click, or key press, then hides again. If any family member has a PIN, Beacon asks for that PIN before showing navigation. From Beacon **1.54.4**, that PIN is checked on the Beacon server; if the screen can't reach Beacon, navigation stays hidden and the prompt shows "Can't reach Beacon. Check the connection and try again." The same gesture can also start [guest mode](/docs/features/guest-mode/) when a guest PIN is set; the guest PIN never reveals navigation. Turn the gesture off under **Settings > Display** when this screen should stay locked with no way back from the display itself.
+
+**Kid Display** is a different mode (one child's routines and chores). The same corner gesture — long-press or 3 quick taps, or holding Escape — is the way out. When a family PIN is set, it is required. When no PIN is set, Beacon asks you to confirm. Five taps on the clock still opens that same PIN or confirm step. If the screen can't reach Beacon to check the PIN, it stays on Kid Display and shows the same can't-reach message.
+
 **Home Assistant's sidebar** (when running as an HA add-on): Beacon cannot hide HA's sidebar when running inside Home Assistant ingress — that chrome is controlled by Home Assistant itself. For dedicated wall tablets or Windows kiosk setups, open Beacon's direct URL in full-screen mode instead:
 
 1. **Find the direct URL**: In HA, click "Open Web UI" on the Beacon add-on page, or use the direct ingress URL (typically `http://YOUR_HA_IP:8123/api/hassio_ingress/<addon-token>`)
 2. **For Android tablets**: Use [Fully Kiosk Browser](/docs/getting-started/installation/#mounting-and-displaying-on-a-tablet) with "Hide Navigation Bar" and "Hide Status Bar" enabled
 3. **For desktop/Pi kiosk**: Launch Chrome/Chromium with `--kiosk` flag pointed at the Beacon URL
-4. **For standalone Docker**: Use the container's direct URL (e.g., `http://YOUR_DOCKER_HOST:3000`)
+4. **For standalone Docker**: On your trusted home network, use the container's URL (e.g., `http://YOUR_DOCKER_HOST:3000`). Do not forward that port to the internet. See [Should I expose Beacon to the internet?](#should-i-expose-beacon-to-the-internet).
 
 See the [Installation guide](/docs/getting-started/installation/#mounting-and-displaying-on-a-tablet) for detailed kiosk setup instructions.
 
@@ -147,32 +241,19 @@ See the [Installation guide](/docs/getting-started/installation/#mounting-and-di
 
 ## Updates and Maintenance
 
-### How do I update Beacon?
-
-**Add-on**: Go to **Settings > Add-ons > Beacon** and click **Update** if available.
-
-**Docker**: Pull the latest image and recreate the container:
-```bash
-docker pull ghcr.io/asachs01/beacon:latest
-docker stop beacon && docker rm beacon
-docker run -d --name beacon ... ghcr.io/asachs01/beacon:latest
-```
-
 ### Is my data preserved across updates?
 
-**Add-on**: Yes. Configuration and add-on data are preserved.
+**Yes.** On the add-on, family members, chores, routines, settings and meal plans are saved by Beacon's server in the add-on's `/data` folder, and the display keeps a copy in the browser. Updates don't touch `/data`.
 
-**Browser data**: Family members, chores, and theme preferences are stored in the browser's localStorage and persist across updates. Clearing browser data will remove this information.
+On Docker, your data survives only if you mounted a volume at `/data`, for example `-v beacon-data:/data`. See [Updating and Troubleshooting](/docs/getting-started/updating/#docker).
+
+### Should I change our family PINs after updating?
+
+**Only if you've paired a device you don't fully trust.** Before Beacon **1.54.4**, a paired device could read family PINs. From that version, Beacon keeps only salted hashes of PINs on the server and converts existing PINs on its first start, with nothing for you to set up. Devices only learn whether someone has a PIN. To change one, open **Settings → Family Members**, edit the person, choose **Change**, and enter a new 4-6 digit PIN. See [PIN setup](/docs/features/family/#pin-setup).
 
 ### Can I back up my data?
 
-The browser localStorage data is not easily backed up. For critical family and chore data, consider exporting the localStorage keys:
-- `beacon_family_members`
-- `beacon_chores`
-- `beacon_completions`
-- `beacon_streaks`
-
-You can view and copy these values in the browser's Developer Tools (F12 > Application > Local Storage).
+**Yes.** On the add-on, Beacon's data is included in Home Assistant backups (**Settings → System → Backups**). On Docker, back up the volume you mounted at `/data`.
 
 ---
 
@@ -181,15 +262,19 @@ You can view and copy these values in the browser's Developer Tools (F12 > Appli
 ### Beacon shows "Demo Mode"
 
 This means Beacon cannot connect to Home Assistant. Check:
-1. The HA token is configured (add-on: automatic; Docker: `SUPERVISOR_TOKEN` env var; dev: `VITE_HA_TOKEN`)
-2. The HA URL is reachable from the browser
-3. Home Assistant is running
+1. The HA token is configured (add-on: automatic; Docker or Kubernetes: `HA_URL` and `HA_TOKEN`, a long-lived access token, from **1.50.1**; dev: `VITE_HA_TOKEN`)
+2. On a standalone container, `HA_URL` is the Home Assistant base URL and is reachable from the container. On your trusted home network, the browser only needs to reach Beacon. In development, the browser must be able to reach `VITE_HA_URL`.
+3. Home Assistant is running. If `HA_URL` or `HA_TOKEN` is missing on a standalone container, the UI still loads but has no Home Assistant data, and the log says `Standalone mode needs HA_URL and HA_TOKEN`.
 
 ### Calendar is empty
 
 1. Verify calendar integrations are configured in HA
 2. Check that `calendar.*` entities exist in **Developer Tools > States**
 3. Wait up to 5 minutes for the initial data fetch, or reload the page
+
+### My tablet or Skylight Calendar can't connect to `homeassistant.local`
+
+Some Android devices, including Skylight Calendar hardware, can't resolve `.local` (mDNS) names, so `http://homeassistant.local:8123` never answers even though Home Assistant is running. Enter your Home Assistant host's IP address instead, for example `http://192.168.1.50:8123`. See [Point Beacon at your Home Assistant URL](/docs/getting-started/android/#point-beacon-at-your-home-assistant-url) in the Android app docs.
 
 ### Everything is slow on my old tablet
 
@@ -202,12 +287,17 @@ This means Beacon cannot connect to Home Assistant. Check:
 
 1. Check the browser console (F12) for error messages
 2. Check the add-on logs (**Settings > Add-ons > Beacon > Log**)
-3. Open a [GitHub issue](https://github.com/asachs01/beacon/issues) with your HA version, browser, device, and relevant logs
+3. Check [Updating and Troubleshooting](/docs/getting-started/updating/) for known problems
+4. Open a [GitHub issue](https://github.com/asachs01/beacon/issues) with your HA version, browser, device, and relevant logs
 
 ---
 
 ## More questions?
 
+- [Discussions Q&A](https://github.com/asachs01/beacon/discussions/categories/q-a) — questions and setup help
+- [Discussions Ideas](https://github.com/asachs01/beacon/discussions/categories/ideas) — feature ideas
+- [Show your setup](https://github.com/asachs01/beacon/discussions/categories/show-your-setup) — share your setup
+- [GitHub issues](https://github.com/asachs01/beacon/issues) — bug reports
 - [Getting Started](/docs/getting-started/installation/) — installation walkthrough
 - [Configuration](/docs/customization/configuration/) — all settings explained
 - [Contributing](/docs/reference/contributing/) — help make Beacon better

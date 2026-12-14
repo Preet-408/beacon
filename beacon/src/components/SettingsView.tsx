@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useTheme } from '../hooks/useTheme';
 import {
   Settings as SettingsIcon,
@@ -9,6 +9,8 @@ import {
   Monitor,
   ListChecks,
   Info,
+  Smartphone,
+  Mic,
   Check,
   Pencil,
   Trash2,
@@ -22,14 +24,39 @@ import {
   MEMBER_COLORS,
   AVATAR_CATEGORIES,
   Routine,
+  normalizeKidDisplayStyle,
+  type KidDisplayStyle,
 } from '../types/family';
+import { FocusBuddy } from './focus/FocusBuddy';
+import { BUDDY_LABEL, KID_BUDDIES, normalizeKidBuddy, ROUTINE_TEMPLATES, type KidBuddyId } from './focus/kid-model';
+import { KidTaskFields } from './focus/KidTaskFields';
+import { downscaleKidPhoto, storeKidPhoto } from './focus/kid-photo';
 import type { BeaconSettings } from '../hooks/useSettings';
+import type { FontApplyStatus } from '../hooks/useAppliedFonts';
+import { FontSettings } from './FontSettings';
 import { getConfig } from '../config';
 import { isAddOn } from '../utils/ha-env';
+import { HomeSensorsSettings } from './HomeSensorsSettings';
+import { MealieIntegrationStatus } from './MealieIntegrationStatus';
 import { buildFocusUrl } from '../focus';
 import { useRoutines } from '../hooks/useRoutines';
 import { resolveCalendarColor, CALENDAR_COLOR_PRESETS } from '../types';
+import { resolveMemberColor, resolvePersonColor } from '../utils/calendar-colors';
 import { useTranslation, type TranslationKey } from '../i18n';
+import { demoSettingsSection } from '../demo/location';
+import { ABOUT_LEGAL_LINKS } from '../about-links';
+import { DailyResetTimeField } from './DailyResetTimeField';
+import { PhotoSourceSettings } from './PhotoSourceSettings';
+import { normalizeScreenSaverMode } from '../display/screen-saver-mode';
+import { EntityPicker } from './cards/EntityPicker';
+import { PRIVILEGE_DOMAINS } from '../api/chore-privileges';
+import { guestPinProblem } from '../display/guest-mode';
+import { familyPinConfigured, normalizePin } from '../display/hidden-gesture';
+import { verifyFamilyPin } from '../api/verify-pin';
+import { IntercomSettings } from './IntercomSettings';
+import { PairedDevicesSettings } from './PairedDevicesSettings';
+import { NAV_ITEMS as SIDEBAR_TABS } from './Sidebar';
+import { VoiceSetupSettings } from './VoiceSetupSettings';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -42,6 +69,8 @@ type SettingsSection =
   | 'calendar'
   | 'integrations'
   | 'display'
+  | 'voice'
+  | 'devices'
   | 'chores'
   | 'about';
 
@@ -52,6 +81,7 @@ interface SettingsViewProps {
   onExportSettings: () => string;
   onImportSettings: (json: string) => void;
   onClearLocalStorage: () => void;
+  fontStatus: FontApplyStatus;
   // Family
   members: FamilyMember[];
   onAddMember: (member: Omit<FamilyMember, 'id'>) => void;
@@ -60,6 +90,9 @@ interface SettingsViewProps {
   // HA connection
   connected: boolean;
   haUrl: string;
+  /** Set when this device is paired to a Beacon add-on. Empty otherwise. */
+  addonUrl?: string;
+  onDisconnectAddon?: () => void;
   // Calendars
   calendars: Array<{ id: string; name: string; color?: string }>;
   // Kid Display
@@ -77,6 +110,8 @@ const NAV_ITEMS: Array<{ id: SettingsSection; labelKey: TranslationKey; icon: Re
   { id: 'calendar', labelKey: 'settings.nav.calendar', icon: <CalendarDays size={18} /> },
   { id: 'integrations', labelKey: 'settings.nav.integrations', icon: <Plug size={18} /> },
   { id: 'display', labelKey: 'settings.nav.display', icon: <Monitor size={18} /> },
+  { id: 'voice', labelKey: 'settings.nav.voice', icon: <Mic size={18} /> },
+  { id: 'devices', labelKey: 'settings.nav.devices', icon: <Smartphone size={18} /> },
   { id: 'chores', labelKey: 'settings.nav.chores', icon: <ListChecks size={18} /> },
   { id: 'about', labelKey: 'settings.nav.about', icon: <Info size={18} /> },
 ];
@@ -105,6 +140,41 @@ function Toggle({
       <span className="settings-toggle-track" />
       <span className="settings-toggle-thumb" />
     </label>
+  );
+}
+
+function KidDisplayStyleControl({
+  value,
+  name,
+  onChange,
+}: {
+  value: KidDisplayStyle;
+  name: string;
+  onChange: (style: KidDisplayStyle) => void;
+}) {
+  const { t } = useTranslation();
+  const options: Array<{ value: KidDisplayStyle; label: string }> = [
+    { value: 'younger', label: t('settings.family.kidDisplayYounger') },
+    { value: 'older', label: t('settings.family.kidDisplayOlder') },
+  ];
+  return (
+    <div
+      className="settings-segment"
+      role="group"
+      aria-label={t('settings.family.kidDisplayStyleFor', { name })}
+    >
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          className={`settings-segment-btn ${value === opt.value ? 'settings-segment-btn--active' : ''}`}
+          aria-pressed={value === opt.value}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -175,9 +245,22 @@ interface MemberForm {
   avatar: string;
   color: string;
   role: 'parent' | 'child';
+  /** Digits typed for a new PIN. Never the stored PIN. */
   pin: string;
+  /** keep leaves the hash alone. edit sets a PIN. clear removes it. */
+  pinMode: 'keep' | 'edit' | 'clear';
+  privilegeEntityId: string;
   calendar_entity: string;
   additional_calendar_entities: string[];
+  kidDisplayStyle: KidDisplayStyle;
+  kidNowNext: boolean;
+  kidReadAloud: boolean;
+  kidMakeItMine: boolean;
+  kidCalendarScope: 'mine' | 'all';
+  kidBuddy: KidBuddyId;
+  kidSavingsName: string;
+  kidSavingsAmount: string;
+  kidSavingsImage: string;
 }
 
 const EMPTY_FORM: MemberForm = {
@@ -186,8 +269,19 @@ const EMPTY_FORM: MemberForm = {
   color: MEMBER_COLORS[0],
   role: 'child',
   pin: '',
+  pinMode: 'edit',
+  privilegeEntityId: '',
   calendar_entity: '',
   additional_calendar_entities: [],
+  kidDisplayStyle: 'younger',
+  kidNowNext: true,
+  kidReadAloud: false,
+  kidMakeItMine: true,
+  kidCalendarScope: 'mine',
+  kidBuddy: 'beam',
+  kidSavingsName: '',
+  kidSavingsAmount: '',
+  kidSavingsImage: '',
 };
 
 // ---------------------------------------------------------------------------
@@ -201,18 +295,21 @@ export function SettingsView({
   onExportSettings,
   onImportSettings,
   onClearLocalStorage,
+  fontStatus,
   members,
   onAddMember,
   onUpdateMember,
   onRemoveMember,
   connected,
   haUrl,
+  addonUrl = '',
+  onDisconnectAddon,
   calendars,
   onEnterFocusMode,
 }: SettingsViewProps) {
   const { t } = useTranslation();
   const { setTheme: applyTheme } = useTheme();
-  const [activeSection, setActiveSection] = useState<SettingsSection>('general');
+  const [activeSection, setActiveSection] = useState<SettingsSection>(() => demoSettingsSection('general'));
   const [editingMember, setEditingMember] = useState<string | null>(null);
   const [memberForm, setMemberForm] = useState<MemberForm>(EMPTY_FORM);
   const [memberFormMode, setMemberFormMode] = useState<'list' | 'add' | 'edit'>('list');
@@ -220,6 +317,14 @@ export function SettingsView({
   const [kidDisplayMemberId, setKidDisplayMemberId] = useState('');
   const [copiedFocusUrl, setCopiedFocusUrl] = useState(false);
   const [colorEditId, setColorEditId] = useState<string | null>(null);
+  const [guestPinDraft, setGuestPinDraft] = useState(settings.guestPin);
+  const [guestPinError, setGuestPinError] = useState<string | null>(null);
+  const [memberPinError, setMemberPinError] = useState<string | null>(null);
+  const guestPinRequest = useRef(0);
+
+  useEffect(() => {
+    setGuestPinDraft(settings.guestPin);
+  }, [settings.guestPin]);
 
   // ---- Routine editor state ----
   const routinesApi = useRoutines();
@@ -228,7 +333,7 @@ export function SettingsView({
     id: string | null;
     name: string;
     time_of_day: Routine['time_of_day'];
-    tasks: { id: string | null; name: string }[];
+    tasks: { id: string | null; name: string; icon: string; photo: string; dueBy: string }[];
   } | null>(null);
   const [confirmDeleteRoutine, setConfirmDeleteRoutine] = useState<string | null>(null);
 
@@ -240,7 +345,14 @@ export function SettingsView({
     const tasks = routineForm.tasks
       .map((t) => ({ ...t, name: t.name.trim() }))
       .filter((t) => t.name.length > 0)
-      .map((t, i) => ({ id: t.id ?? genTaskId(), name: t.name, order: i }));
+      .map((task, i) => ({
+        id: task.id ?? genTaskId(),
+        name: task.name,
+        order: i,
+        icon: task.icon || undefined,
+        photo: task.photo || undefined,
+        dueBy: task.dueBy || undefined,
+      }));
     if (!name || tasks.length === 0) return;
     if (routineForm.id) {
       await routinesApi.updateRoutine(routineForm.id, {
@@ -275,14 +387,26 @@ export function SettingsView({
   }, []);
 
   const handleStartEdit = useCallback((member: FamilyMember) => {
+    setMemberPinError(null);
     setMemberForm({
       name: member.name,
       avatar: member.avatar,
-      color: member.color,
+      color: resolveMemberColor(member),
       role: member.role,
-      pin: member.pin ?? '',
+      pin: '',
+      pinMode: familyPinConfigured([member]) ? 'keep' : 'edit',
+      privilegeEntityId: member.privilegeEntityId ?? '',
       calendar_entity: member.calendar_entity ?? '',
       additional_calendar_entities: member.additional_calendar_entities ?? [],
+      kidDisplayStyle: normalizeKidDisplayStyle(member.kidDisplayStyle),
+      kidNowNext: member.kidNowNext !== false,
+      kidReadAloud: member.kidReadAloud === true,
+      kidMakeItMine: member.kidMakeItMine !== false,
+      kidCalendarScope: member.kidCalendarScope === 'all' ? 'all' : 'mine',
+      kidBuddy: normalizeKidBuddy(member.kidBuddy),
+      kidSavingsName: member.kidSavingsGoal?.name ?? '',
+      kidSavingsAmount: member.kidSavingsGoal ? (member.kidSavingsGoal.amount_cents / 100).toFixed(2) : '',
+      kidSavingsImage: member.kidSavingsGoal?.image ?? '',
     });
     setEditingMember(member.id);
     setMemberFormMode('edit');
@@ -290,17 +414,45 @@ export function SettingsView({
 
   const handleSaveMember = useCallback(() => {
     if (!memberForm.name.trim()) return;
-    const data = {
-      name: memberForm.name.trim(),
+    const trimmedName = memberForm.name.trim();
+    let pinUpdate: string | null | undefined;
+    if (memberForm.pinMode === 'keep') pinUpdate = undefined;
+    else if (memberForm.pin) pinUpdate = memberForm.pin;
+    else if (memberForm.pinMode === 'clear') pinUpdate = null;
+    else pinUpdate = undefined;
+    const guestDigits = normalizePin(settings.guestPin);
+    if (typeof pinUpdate === 'string' && guestDigits && normalizePin(pinUpdate) === guestDigits) {
+      setMemberPinError(t('settings.family.pinMatchesGuest'));
+      return;
+    }
+    setMemberPinError(null);
+    const data: Omit<FamilyMember, 'id'> = {
+      name: trimmedName,
       avatar: memberForm.avatar,
-      color: memberForm.color,
+      color: resolvePersonColor(trimmedName) ?? memberForm.color,
       role: memberForm.role,
-      pin: memberForm.pin || undefined,
+      privilegeEntityId: memberForm.role === 'child' && memberForm.privilegeEntityId
+        ? memberForm.privilegeEntityId
+        : undefined,
       calendar_entity: memberForm.calendar_entity || undefined,
       additional_calendar_entities: memberForm.additional_calendar_entities.length > 0
         ? memberForm.additional_calendar_entities
         : undefined,
+      kidDisplayStyle: memberForm.kidDisplayStyle,
+      kidNowNext: memberForm.kidNowNext,
+      kidReadAloud: memberForm.kidReadAloud,
+      kidMakeItMine: memberForm.kidMakeItMine,
+      kidCalendarScope: memberForm.kidCalendarScope,
+      kidBuddy: memberForm.kidBuddy,
+      kidSavingsGoal: memberForm.kidSavingsName.trim() && Number(memberForm.kidSavingsAmount) > 0
+        ? {
+          name: memberForm.kidSavingsName.trim(),
+          amount_cents: Math.round(Number(memberForm.kidSavingsAmount) * 100),
+          image: memberForm.kidSavingsImage || undefined,
+        }
+        : undefined,
     };
+    if (pinUpdate !== undefined) data.pin = pinUpdate;
     if (memberFormMode === 'edit' && editingMember) {
       onUpdateMember(editingMember, data);
     } else {
@@ -309,7 +461,7 @@ export function SettingsView({
     setMemberFormMode('list');
     setMemberForm(EMPTY_FORM);
     setEditingMember(null);
-  }, [memberForm, memberFormMode, editingMember, onAddMember, onUpdateMember]);
+  }, [memberForm, memberFormMode, editingMember, onAddMember, onUpdateMember, settings.guestPin, t]);
 
   const handleDeleteMember = useCallback(
     (id: string) => {
@@ -389,6 +541,15 @@ export function SettingsView({
         return renderIntegrations();
       case 'display':
         return renderDisplay();
+      case 'voice':
+        return <VoiceSetupSettings />;
+      case 'devices':
+        return (
+          <>
+            <PairedDevicesSettings />
+            <IntercomSettings />
+          </>
+        );
       case 'chores':
         return renderChores();
       case 'about':
@@ -646,6 +807,39 @@ export function SettingsView({
       </div>
 
       <div className="settings-group">
+        <div className="settings-group-title">{t('settings.appearance.sidebarTabsTitle')}</div>
+        <p className="settings-tabs-desc">{t('settings.appearance.sidebarTabsDesc')}</p>
+        {SIDEBAR_TABS.map((item) => {
+          const shown = !settings.hiddenTabs.includes(item.id);
+          const lastShown = shown && settings.hiddenTabs.length >= SIDEBAR_TABS.length - 1;
+          return (
+            <div key={item.id} className="settings-row">
+              <div className="settings-row-label settings-tab-label">
+                {item.icon}
+                <span>{t(item.labelKey)}</span>
+              </div>
+              <Toggle
+                checked={shown}
+                disabled={lastShown}
+                onChange={(show) => {
+                  const next = settings.hiddenTabs.filter((id) => id !== item.id);
+                  if (!show) next.push(item.id);
+                  onUpdateSettings({ hiddenTabs: next });
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <FontSettings
+        headingFont={settings.headingFont}
+        bodyFont={settings.bodyFont}
+        status={fontStatus}
+        onUpdate={onUpdateSettings}
+      />
+
+      <div className="settings-group">
         <div className="settings-row">
           <div>
             <div className="settings-row-label">{t('settings.appearance.advancedDashboardLabel')}</div>
@@ -718,7 +912,13 @@ export function SettingsView({
                               time_of_day: routine.time_of_day,
                               tasks: [...routine.tasks]
                                 .sort((a, b) => a.order - b.order)
-                                .map((t) => ({ id: t.id, name: t.name })),
+                                .map((task) => ({
+                                  id: task.id,
+                                  name: task.name,
+                                  icon: task.icon ?? '',
+                                  photo: task.photo ?? '',
+                                  dueBy: task.dueBy ?? '',
+                                })),
                             })
                           }
                           aria-label={t('settings.family.editRoutine', { name: routine.name })}
@@ -758,7 +958,7 @@ export function SettingsView({
                         id: null,
                         name: '',
                         time_of_day: 'morning',
-                        tasks: [{ id: null, name: '' }],
+                        tasks: [{ id: null, name: '', icon: '', photo: '', dueBy: '' }],
                       })
                     }
                   >
@@ -768,6 +968,34 @@ export function SettingsView({
               </>
             ) : (
               <>
+                {routineForm.id === null && (
+                  <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+                    <div className="settings-row-label">{t('settings.family.routineTemplates')}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {ROUTINE_TEMPLATES.map((template) => (
+                        <button
+                          key={template.id}
+                          type="button"
+                          className="settings-btn"
+                          onClick={() => setRoutineForm({
+                            id: null,
+                            name: t(template.nameKey),
+                            time_of_day: template.time_of_day,
+                            tasks: template.tasks.map((task) => ({
+                              id: null,
+                              name: t(task.nameKey),
+                              icon: task.icon,
+                              photo: '',
+                              dueBy: '',
+                            })),
+                          })}
+                        >
+                          {t(template.nameKey)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="settings-row">
                   <div className="settings-row-label">{t('settings.family.routineNameLabel')}</div>
                   <input
@@ -796,6 +1024,7 @@ export function SettingsView({
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, maxWidth: 340 }}>
                     {routineForm.tasks.map((task, i) => (
                       <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <input
                           type="text"
                           className="settings-input"
@@ -810,6 +1039,18 @@ export function SettingsView({
                             })
                           }
                         />
+                        <KidTaskFields
+                          icon={task.icon}
+                          photo={task.photo}
+                          dueBy={task.dueBy}
+                          onChange={(patch) => setRoutineForm((current) => {
+                            if (!current) return current;
+                            const tasks = [...current.tasks];
+                            tasks[i] = { ...tasks[i], ...patch, icon: patch.icon ?? tasks[i].icon, photo: patch.photo ?? tasks[i].photo, dueBy: patch.dueBy ?? tasks[i].dueBy };
+                            return { ...current, tasks };
+                          })}
+                        />
+                        </div>
                         <button
                           type="button"
                           className="settings-fm-btn"
@@ -862,7 +1103,7 @@ export function SettingsView({
                       className="settings-btn"
                       style={{ alignSelf: 'flex-start' }}
                       onClick={() =>
-                        setRoutineForm((f) => f && { ...f, tasks: [...f.tasks, { id: null, name: '' }] })
+                        setRoutineForm((f) => f && { ...f, tasks: [...f.tasks, { id: null, name: '', icon: '', photo: '', dueBy: '' }] })
                       }
                     >
                       {t('settings.family.addTask')}
@@ -897,13 +1138,15 @@ export function SettingsView({
                 {t('settings.family.empty')}
               </div>
             )}
-            {members.map((member) => (
+            {members.map((member) => {
+              const memberColor = resolveMemberColor(member);
+              return (
               <div key={member.id} className="settings-fm-card">
                 <div
                   className="settings-fm-avatar"
                   style={{
-                    backgroundColor: member.color + '22',
-                    border: `2px solid ${member.color}`,
+                    backgroundColor: memberColor + '22',
+                    border: `2px solid ${memberColor}`,
                   }}
                 >
                   {member.avatar}
@@ -913,6 +1156,17 @@ export function SettingsView({
                   <div className="settings-fm-role">{member.role === 'parent' ? t('settings.family.parent') : t('settings.family.child')}</div>
                 </div>
                 <div className="settings-fm-actions">
+                  <div className="settings-fm-style">
+                    <span className="settings-fm-style-label">{t('settings.family.kidDisplayStyleLabel')}</span>
+                    <KidDisplayStyleControl
+                      value={normalizeKidDisplayStyle(member.kidDisplayStyle)}
+                      name={member.name}
+                      onChange={(style) => {
+                        if (style === normalizeKidDisplayStyle(member.kidDisplayStyle)) return;
+                        onUpdateMember(member.id, { kidDisplayStyle: style });
+                      }}
+                    />
+                  </div>
                   <button
                     type="button"
                     className="settings-fm-btn"
@@ -945,7 +1199,8 @@ export function SettingsView({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           <div style={{ padding: '8px 20px 16px' }}>
             <button
@@ -975,7 +1230,15 @@ export function SettingsView({
               type="text"
               className="settings-input"
               value={memberForm.name}
-              onChange={(e) => setMemberForm((f) => ({ ...f, name: e.target.value }))}
+              onChange={(e) => {
+                const name = e.target.value;
+                const kidColor = resolvePersonColor(name);
+                setMemberForm((f) => ({
+                  ...f,
+                  name,
+                  color: kidColor ?? f.color,
+                }));
+              }}
               placeholder={t('settings.family.namePlaceholder')}
               autoFocus
             />
@@ -990,6 +1253,117 @@ export function SettingsView({
               ]}
               onChange={(v) => setMemberForm((f) => ({ ...f, role: v }))}
             />
+          </div>
+          <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+            <div>
+              <div className="settings-row-label">{t('settings.family.kidDisplayStyleLabel')}</div>
+              <div className="settings-row-sublabel">{t('settings.family.kidDisplayStyleSublabel')}</div>
+            </div>
+            <KidDisplayStyleControl
+              value={memberForm.kidDisplayStyle}
+              name={memberForm.name.trim() || t('settings.family.namePlaceholder')}
+              onChange={(style) => setMemberForm((f) => ({ ...f, kidDisplayStyle: style }))}
+            />
+          </div>
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-label">{t('settings.family.kidNowNext')}</div>
+              <div className="settings-row-sublabel">{t('settings.family.kidNowNextSublabel')}</div>
+            </div>
+            <Toggle checked={memberForm.kidNowNext} onChange={(value) => setMemberForm((form) => ({ ...form, kidNowNext: value }))} />
+          </div>
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-label">{t('settings.family.kidReadAloud')}</div>
+              <div className="settings-row-sublabel">{t('settings.family.kidReadAloudSublabel')}</div>
+            </div>
+            <Toggle checked={memberForm.kidReadAloud} onChange={(value) => setMemberForm((form) => ({ ...form, kidReadAloud: value }))} />
+          </div>
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-label">{t('settings.family.kidMakeItMine')}</div>
+              <div className="settings-row-sublabel">{t('settings.family.kidMakeItMineSublabel')}</div>
+            </div>
+            <Toggle checked={memberForm.kidMakeItMine} onChange={(value) => setMemberForm((form) => ({ ...form, kidMakeItMine: value }))} />
+          </div>
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-label">{t('settings.family.kidCalendarScope')}</div>
+            </div>
+            <Segment
+              value={memberForm.kidCalendarScope}
+              options={[
+                { value: 'mine', label: t('settings.family.kidCalendarMine') },
+                { value: 'all', label: t('settings.family.kidCalendarAll') },
+              ]}
+              onChange={(value) => setMemberForm((form) => ({ ...form, kidCalendarScope: value }))}
+            />
+          </div>
+          <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+            <div className="settings-row-label">{t('settings.family.kidBuddy')}</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {KID_BUDDIES.map((buddy) => (
+                <button
+                  key={buddy}
+                  type="button"
+                  className="settings-btn settings-buddy-btn"
+                  aria-pressed={memberForm.kidBuddy === buddy}
+                  onClick={() => setMemberForm((form) => ({ ...form, kidBuddy: buddy }))}
+                >
+                  <FocusBuddy buddy={buddy} mood="idle" size={36} decorative />
+                  {t(BUDDY_LABEL[buddy])}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+            <div>
+              <div className="settings-row-label">{t('settings.family.kidSavingsTitle')}</div>
+              <div className="settings-row-sublabel">{t('settings.family.kidSavingsHint')}</div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <input
+                className="settings-input"
+                value={memberForm.kidSavingsName}
+                placeholder={t('settings.family.kidSavingsName')}
+                onChange={(event) => setMemberForm((form) => ({ ...form, kidSavingsName: event.target.value }))}
+              />
+              <input
+                className="settings-input"
+                inputMode="decimal"
+                value={memberForm.kidSavingsAmount}
+                placeholder={t('settings.family.kidSavingsAmount')}
+                onChange={(event) => setMemberForm((form) => ({ ...form, kidSavingsAmount: event.target.value }))}
+              />
+              <label className="kid-task-photo">
+                <span>{t('settings.family.taskPhoto')}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (!file) return;
+                    try {
+                      const dataUrl = await downscaleKidPhoto(file);
+                      const stored = await storeKidPhoto(dataUrl);
+                      setMemberForm((form) => ({ ...form, kidSavingsImage: stored }));
+                    } catch {
+                      // The name and amount still save. A photo can be tried again.
+                    }
+                  }}
+                />
+              </label>
+              {memberForm.kidSavingsImage ? (
+                <button
+                  type="button"
+                  className="settings-btn"
+                  onClick={() => setMemberForm((form) => ({ ...form, kidSavingsImage: '' }))}
+                >
+                  {t('settings.family.removePhoto')}
+                </button>
+              ) : null}
+            </div>
           </div>
           <div className="settings-row" style={{ alignItems: 'flex-start' }}>
             <div className="settings-row-label" style={{ paddingTop: 4 }}>{t('settings.family.avatarLabel')}</div>
@@ -1035,20 +1409,70 @@ export function SettingsView({
               <div className="settings-row-label">{t('settings.family.pinLabel')}</div>
               <div className="settings-row-sublabel">{t('settings.family.pinSublabel')}</div>
             </div>
-            <input
-              type="password"
-              className="settings-input"
-              style={{ width: 120 }}
-              value={memberForm.pin}
-              onChange={(e) => {
-                const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                setMemberForm((f) => ({ ...f, pin: val }));
-              }}
-              placeholder="****"
-              inputMode="numeric"
-              maxLength={6}
-            />
+            {memberForm.pinMode === 'keep' ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span>{t('settings.family.pinSet')}</span>
+                <button
+                  type="button"
+                  className="settings-btn"
+                  onClick={() => {
+                    setMemberPinError(null);
+                    setMemberForm((f) => ({ ...f, pinMode: 'edit', pin: '' }));
+                  }}
+                >
+                  {t('settings.family.pinChange')}
+                </button>
+                <button
+                  type="button"
+                  className="settings-btn"
+                  onClick={() => {
+                    setMemberPinError(null);
+                    setMemberForm((f) => ({ ...f, pinMode: 'clear', pin: '' }));
+                  }}
+                >
+                  {t('settings.family.pinRemove')}
+                </button>
+              </div>
+            ) : (
+              <input
+                type="password"
+                className="settings-input"
+                style={{ width: 120 }}
+                value={memberForm.pin}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  setMemberPinError(null);
+                  setMemberForm((f) => ({ ...f, pin: val }));
+                }}
+                placeholder="****"
+                inputMode="numeric"
+                maxLength={6}
+                aria-label={t('settings.family.pinLabel')}
+                aria-invalid={memberPinError ? true : undefined}
+                autoComplete="new-password"
+              />
+            )}
           </div>
+          {memberPinError && (
+            <p className="kiosk-reveal-error" role="alert" style={{ margin: '0 20px 12px' }}>{memberPinError}</p>
+          )}
+          {memberForm.role === 'child' && (
+            <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+              <div>
+                <div className="settings-row-label">{t('settings.family.privilegeLabel')}</div>
+                <div className="settings-row-sublabel">{t('settings.family.privilegeSublabel')}</div>
+              </div>
+              <div style={{ minWidth: 240, maxWidth: 360, flex: 1 }}>
+                <EntityPicker
+                  id="member-privilege-entity"
+                  value={memberForm.privilegeEntityId}
+                  domains={PRIVILEGE_DOMAINS}
+                  emptyLabel={t('common.none')}
+                  onChange={(entityId) => setMemberForm((f) => ({ ...f, privilegeEntityId: entityId }))}
+                />
+              </div>
+            </div>
+          )}
           <div className="settings-row">
             <div>
               <div className="settings-row-label">{t('settings.family.calendarLabel')}</div>
@@ -1171,6 +1595,7 @@ export function SettingsView({
               calendarColors: settings.calendarColors,
               members,
               defaultColor: cal.color,
+              calendarName: cal.name,
             });
             const open = colorEditId === cal.id;
 
@@ -1222,6 +1647,20 @@ export function SettingsView({
                     }}
                   />
                 </div>
+                <div className="settings-row">
+                  <div>
+                    <div className="settings-row-label">{t('settings.calendar.hideFromGuests')}</div>
+                    <div className="settings-row-sublabel">{t('settings.calendar.hideFromGuestsHint')}</div>
+                  </div>
+                  <Toggle
+                    checked={(settings.guestHiddenCalendars ?? []).includes(cal.id)}
+                    onChange={(hide) => {
+                      const next = (settings.guestHiddenCalendars ?? []).filter((id) => id !== cal.id);
+                      if (hide) next.push(cal.id);
+                      onUpdateSettings({ guestHiddenCalendars: next });
+                    }}
+                  />
+                </div>
                 {open && (
                   <div className="settings-color-editor">
                     <div className="settings-color-grid">
@@ -1264,6 +1703,20 @@ export function SettingsView({
       </div>
 
       <div className="settings-group">
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.calendar.defaultViewLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.calendar.defaultViewSublabel')}</div>
+          </div>
+          <Segment
+            value={settings.defaultCalendarView}
+            options={[
+              { value: 'week', label: t('calendar.viewWeek') },
+              { value: 'month', label: t('calendar.viewMonth') },
+            ]}
+            onChange={(v) => onUpdateSettings({ defaultCalendarView: v })}
+          />
+        </div>
         <div className="settings-row">
           <div className="settings-row-label">{t('settings.calendar.defaultCalendarLabel')}</div>
           <select
@@ -1339,10 +1792,16 @@ export function SettingsView({
             className="settings-input"
             value={settings.weatherEntity}
             onChange={(e) => onUpdateSettings({ weatherEntity: e.target.value })}
-            placeholder="weather.home"
-          />
+          placeholder="weather.home"
+        />
         </div>
       </div>
+
+      <HomeSensorsSettings
+        enabled={settings.homeSensorsEnabled}
+        sensors={settings.homeSensors}
+        onChange={onUpdateSettings}
+      />
 
       <div className="settings-group">
         <div className="settings-group-title">{t('settings.integrations.grocyTitle')}</div>
@@ -1359,6 +1818,26 @@ export function SettingsView({
           <Toggle
             checked={settings.grocyEnabled}
             onChange={(v) => onUpdateSettings({ grocyEnabled: v })}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.integrations.grocyExpiringLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.integrations.grocyExpiringSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.grocyExpiringEnabled}
+            onChange={(v) => onUpdateSettings({ grocyExpiringEnabled: v })}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.integrations.grocyMissingLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.integrations.grocyMissingSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.grocyMissingEnabled}
+            onChange={(v) => onUpdateSettings({ grocyMissingEnabled: v })}
           />
         </div>
       </div>
@@ -1381,6 +1860,8 @@ export function SettingsView({
           />
         </div>
       </div>
+
+      <MealieIntegrationStatus />
 
       <div className="settings-group">
         <div className="settings-group-title">{t('settings.integrations.groceryTitle')}</div>
@@ -1487,19 +1968,10 @@ export function SettingsView({
 
       <div className="settings-group">
         <div className="settings-group-title">{t('settings.integrations.photosTitle')}</div>
-        <div className="settings-row">
-          <div>
-            <div className="settings-row-label">{t('settings.integrations.sourceDirectoryLabel')}</div>
-            <div className="settings-row-sublabel">{t('settings.integrations.sourceDirectorySublabel')}</div>
-          </div>
-          <input
-            type="text"
-            className="settings-input settings-input--wide"
-            value={settings.photoDirectory}
-            onChange={(e) => onUpdateSettings({ photoDirectory: e.target.value })}
-            placeholder="/media/beacon/photos"
-          />
-        </div>
+        <PhotoSourceSettings
+          photoDirectory={settings.photoDirectory}
+          onPhotoDirectory={(photoDirectory) => onUpdateSettings({ photoDirectory })}
+        />
         <div className="settings-row">
           <div>
             <div className="settings-row-label">{t('settings.integrations.slideshowIntervalLabel')}</div>
@@ -1538,6 +2010,54 @@ export function SettingsView({
       <div className="settings-group">
         <div className="settings-row">
           <div>
+            <div className="settings-row-label">{t('settings.display.voiceButtonLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.voiceButtonSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.voiceButton}
+            onChange={(v) => onUpdateSettings({ voiceButton: v })}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.display.magicImportLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.magicImportSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.magicImport}
+            onChange={(v) => onUpdateSettings({ magicImport: v })}
+          />
+        </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.display.magicImportHaAgentLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.magicImportHaAgentSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.magicImportUseHaAgent}
+            onChange={(v) => onUpdateSettings({ magicImportUseHaAgent: v })}
+          />
+        </div>
+        <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <div className="settings-row-label">{t('settings.display.magicImportAiTaskLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.magicImportAiTaskSublabel')}</div>
+          </div>
+          <div style={{ minWidth: 240, maxWidth: 360, flex: 1 }}>
+            <EntityPicker
+              id="magic-import-ai-task"
+              value={settings.magicImportAiTaskEntity}
+              domains={['ai_task']}
+              emptyLabel={t('common.none')}
+              onChange={(entityId) => onUpdateSettings({ magicImportAiTaskEntity: entityId })}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-group">
+        <div className="settings-row">
+          <div>
             <div className="settings-row-label">{t('settings.display.screenSaverLabel')}</div>
             <div className="settings-row-sublabel">{t('settings.display.screenSaverSublabel')}</div>
           </div>
@@ -1548,6 +2068,22 @@ export function SettingsView({
         </div>
         {settings.screenSaverEnabled && (
           <>
+            <div className="settings-row">
+              <div>
+                <label className="settings-row-label" htmlFor="screen-saver-mode">{t('settings.display.screenSaverModeLabel')}</label>
+                <div className="settings-row-sublabel">{t('settings.display.screenSaverModeSublabel')}</div>
+              </div>
+              <select
+                id="screen-saver-mode"
+                className="settings-select"
+                value={normalizeScreenSaverMode(settings.screenSaverMode)}
+                onChange={(e) => onUpdateSettings({ screenSaverMode: normalizeScreenSaverMode(e.target.value) })}
+              >
+                <option value="clock">{t('settings.display.screenSaverModeClock')}</option>
+                <option value="photos">{t('settings.display.screenSaverModePhotos')}</option>
+                <option value="photos_clock">{t('settings.display.screenSaverModePhotosClock')}</option>
+              </select>
+            </div>
             <div className="settings-row">
               <div>
                 <div className="settings-row-label">{t('settings.display.dimAfterLabel')}</div>
@@ -1610,6 +2146,172 @@ export function SettingsView({
             onChange={(v) => onUpdateSettings({ kioskMode: v })}
           />
         </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.display.kioskRevealLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.kioskRevealSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.kioskRevealGesture}
+            onChange={(v) => onUpdateSettings({ kioskRevealGesture: v })}
+          />
+        </div>
+      </div>
+
+      <h2 className="settings-section-title" style={{ marginTop: 32 }}>{t('settings.display.guestModeTitle')}</h2>
+      <p className="settings-section-desc">{t('settings.display.guestModeDesc')}</p>
+      <div className="settings-group">
+        <div className="settings-row" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <label className="settings-row-label" htmlFor="guest-pin">{t('settings.display.guestPinLabel')}</label>
+            <div className="settings-row-sublabel">{t('settings.display.guestPinSublabel')}</div>
+          </div>
+          <input
+            id="guest-pin"
+            type="password"
+            className="settings-input"
+            style={{ width: 120 }}
+            value={guestPinDraft}
+            onChange={(e) => {
+              const next = e.target.value.replace(/\D/g, '').slice(0, 6);
+              setGuestPinDraft(next);
+              const request = guestPinRequest.current + 1;
+              guestPinRequest.current = request;
+              if (guestPinProblem(next) === 'length') {
+                setGuestPinError(t('settings.display.guestPinLength'));
+                return;
+              }
+              if (normalizePin(next).length === 0) {
+                setGuestPinError(null);
+                onUpdateSettings({ guestPin: '' });
+                return;
+              }
+              void verifyFamilyPin(next).then((result) => {
+                if (guestPinRequest.current !== request) return;
+                if (result.status === 'accepted') {
+                  setGuestPinError(t('settings.display.guestPinMatchesMember'));
+                  return;
+                }
+                if (result.status !== 'rejected') {
+                  setGuestPinError(t('gesture.pinUnreachable'));
+                  return;
+                }
+                setGuestPinError(null);
+                onUpdateSettings({ guestPin: next });
+              });
+            }}
+            placeholder="****"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={6}
+            aria-invalid={guestPinError ? true : undefined}
+          />
+        </div>
+        {guestPinError && (
+          <p className="kiosk-reveal-error" role="alert" style={{ margin: '0 20px 12px' }}>{guestPinError}</p>
+        )}
+        <div className="settings-row">
+          <div>
+            <label className="settings-row-label" htmlFor="guest-timeout">{t('settings.display.guestTimeoutLabel')}</label>
+            <div className="settings-row-sublabel">{t('settings.display.guestTimeoutSublabel')}</div>
+          </div>
+          <select
+            id="guest-timeout"
+            className="settings-select"
+            value={settings.guestTimeoutHours == null ? 'none' : String(settings.guestTimeoutHours)}
+            onChange={(e) => {
+              const value = e.target.value;
+              onUpdateSettings({
+                guestTimeoutHours: value === 'none' ? null : Number(value),
+              });
+            }}
+          >
+            {[1, 2, 4, 8, 12, 24].map((hours) => (
+              <option key={hours} value={String(hours)}>
+                {hours === 1
+                  ? t('settings.display.guestTimeoutHour')
+                  : t('settings.display.guestTimeoutHours', { count: hours })}
+              </option>
+            ))}
+            <option value="none">{t('settings.display.guestTimeoutNone')}</option>
+          </select>
+        </div>
+      </div>
+
+      <h2 className="settings-section-title" style={{ marginTop: 32 }}>{t('settings.display.nightModeTitle')}</h2>
+      <p className="settings-section-desc">{t('settings.display.nightModeDesc')}</p>
+      <div className="settings-group">
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.display.nightModeEnabledLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.nightModeEnabledSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.nightModeEnabled}
+            onChange={(v) => onUpdateSettings({ nightModeEnabled: v })}
+          />
+        </div>
+        {settings.nightModeEnabled && (
+          <>
+            <div className="settings-row">
+              <div className="settings-row-label">{t('settings.display.nightModeStartLabel')}</div>
+              <input
+                type="time"
+                className="settings-time-input"
+                value={settings.nightModeStart}
+                onChange={(e) => onUpdateSettings({ nightModeStart: e.target.value })}
+              />
+            </div>
+            <div className="settings-row">
+              <div className="settings-row-label">{t('settings.display.nightModeEndLabel')}</div>
+              <input
+                type="time"
+                className="settings-time-input"
+                value={settings.nightModeEnd}
+                onChange={(e) => onUpdateSettings({ nightModeEnd: e.target.value })}
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{t('settings.display.nightModeOverrideLabel')}</div>
+                <div className="settings-row-sublabel">{t('settings.display.nightModeOverrideSublabel')}</div>
+              </div>
+              <Segment
+                value={settings.nightModeOverride}
+                options={[
+                  { value: 'schedule', label: t('settings.display.nightModeOverrideSchedule') },
+                  { value: 'on', label: t('settings.display.nightModeOverrideOn') },
+                  { value: 'off', label: t('settings.display.nightModeOverrideOff') },
+                ]}
+                onChange={(v) => onUpdateSettings({ nightModeOverride: v })}
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{t('settings.display.nightModeBrightnessLabel')}</div>
+                <div className="settings-row-sublabel">{t('settings.display.nightModeBrightnessSublabel')}</div>
+              </div>
+              <Slider
+                value={settings.nightModeBrightness}
+                min={5}
+                max={100}
+                step={5}
+                unit="%"
+                onChange={(v) => onUpdateSettings({ nightModeBrightness: v })}
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <div className="settings-row-label">{t('settings.display.nightModeClockOnlyLabel')}</div>
+                <div className="settings-row-sublabel">{t('settings.display.nightModeClockOnlySublabel')}</div>
+              </div>
+              <Toggle
+                checked={settings.nightModeClockOnly}
+                onChange={(v) => onUpdateSettings({ nightModeClockOnly: v })}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       <h2 className="settings-section-title" style={{ marginTop: 32 }}>{t('settings.display.kidDisplayTitle')}</h2>
@@ -1617,6 +2319,25 @@ export function SettingsView({
         {t('settings.display.kidDisplayDesc')}
       </p>
       <div className="settings-group">
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.display.kidSounds')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.kidSoundsSublabel')}</div>
+          </div>
+          <Toggle checked={settings.kidSounds !== false} onChange={(value) => onUpdateSettings({ kidSounds: value })} />
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-label">{t('settings.display.kidCelebration')}</div>
+          <Segment
+            value={settings.kidCelebration === 'calm' || settings.kidCelebration === 'party' ? settings.kidCelebration : 'normal'}
+            options={[
+              { value: 'calm', label: t('settings.display.kidCelebrationCalm') },
+              { value: 'normal', label: t('settings.display.kidCelebrationNormal') },
+              { value: 'party', label: t('settings.display.kidCelebrationParty') },
+            ]}
+            onChange={(value) => onUpdateSettings({ kidCelebration: value })}
+          />
+        </div>
         <div className="settings-row">
           <div>
             <div className="settings-row-label">{t('settings.display.familyMemberLabel')}</div>
@@ -1712,14 +2433,15 @@ export function SettingsView({
           <div className="settings-group">
             <div className="settings-row">
               <div>
-                <div className="settings-row-label">{t('settings.chores.dailyResetTimeLabel')}</div>
+                <label htmlFor="chores-reset-time" className="settings-row-label">
+                  {t('settings.chores.dailyResetTimeLabel')}
+                </label>
                 <div className="settings-row-sublabel">{t('settings.chores.dailyResetTimeSublabel')}</div>
               </div>
-              <input
-                type="time"
-                className="settings-time-input"
+              <DailyResetTimeField
+                id="chores-reset-time"
                 value={settings.choresResetTime}
-                onChange={(e) => onUpdateSettings({ choresResetTime: e.target.value })}
+                onChange={(choresResetTime) => onUpdateSettings({ choresResetTime })}
               />
             </div>
             <div className="settings-row">
@@ -1794,11 +2516,44 @@ export function SettingsView({
           <span className="settings-about-label">{t('settings.about.haUrl')}</span>
           <span className="settings-about-value">{haUrl}</span>
         </div>
+        {addonUrl && (
+          <div className="settings-about-row">
+            <span className="settings-about-label">{t('settings.about.addonUrl')}</span>
+            <span className="settings-about-value">{addonUrl}</span>
+          </div>
+        )}
+        {addonUrl && onDisconnectAddon && (
+          <div style={{ padding: '4px 20px 16px' }}>
+            <button
+              type="button"
+              className="settings-btn settings-btn--danger"
+              onClick={() => {
+                if (window.confirm(t('settings.about.disconnectConfirm'))) onDisconnectAddon();
+              }}
+            >
+              {t('settings.about.disconnect')}
+            </button>
+          </div>
+        )}
         <div className="settings-about-row">
           <span className="settings-about-label">{t('settings.about.sourceCode')}</span>
           <span className="settings-about-value">
             <a href="https://github.com/asachs01/beacon" target="_blank" rel="noopener noreferrer">
               {t('settings.about.github')}
+            </a>
+          </span>
+        </div>
+        <div className="settings-about-row">
+          <span className="settings-about-value">
+            <a href={ABOUT_LEGAL_LINKS.privacyPolicy} target="_blank" rel="noopener noreferrer">
+              {t('settings.about.privacyPolicy')}
+            </a>
+          </span>
+        </div>
+        <div className="settings-about-row">
+          <span className="settings-about-value">
+            <a href={ABOUT_LEGAL_LINKS.termsOfUse} target="_blank" rel="noopener noreferrer">
+              {t('settings.about.termsOfUse')}
             </a>
           </span>
         </div>

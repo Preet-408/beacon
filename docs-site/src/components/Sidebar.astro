@@ -1,46 +1,9 @@
 ---
-import { getCollection } from 'astro:content';
+import { getDocsSections } from '@/lib/docs-sections';
 
 const currentPath = Astro.url.pathname;
 
-const docs = await getCollection('docs');
-
-// Section display order and labels
-const SECTION_CONFIG: Record<string, { label: string; order: number }> = {
-  'getting-started': { label: 'Getting Started', order: 1 },
-  'features': { label: 'Features', order: 2 },
-  'customization': { label: 'Customization', order: 3 },
-  'reference': { label: 'Reference', order: 4 },
-};
-
-// Group docs by their section (first path segment)
-const sections = new Map<string, { label: string; href: string; order: number }[]>();
-for (const doc of docs) {
-  const parts = doc.id.split('/');
-  const sectionKey = parts.length > 1 ? parts[0] : 'general';
-
-  if (!sections.has(sectionKey)) sections.set(sectionKey, []);
-  sections.get(sectionKey)!.push({
-    label: doc.data.title,
-    href: `/docs/${doc.id}/`,
-    order: doc.data.order ?? 0,
-  });
-}
-
-// Sort entries within each section by order field
-for (const [, items] of sections) {
-  items.sort((a, b) => a.order - b.order);
-}
-
-// Build ordered sidebar with section metadata
-const sidebarSections = Array.from(sections.entries())
-  .map(([key, children]) => ({
-    key,
-    label: SECTION_CONFIG[key]?.label ?? key.charAt(0).toUpperCase() + key.slice(1).replace(/-/g, ' '),
-    order: SECTION_CONFIG[key]?.order ?? 99,
-    children,
-  }))
-  .sort((a, b) => a.order - b.order);
+const sidebarSections = await getDocsSections();
 
 function isActive(href?: string): boolean {
   if (!href) return false;
@@ -54,6 +17,16 @@ function sectionHasActive(children: { href: string }[]): boolean {
 
 <aside class="w-64 shrink-0 hidden lg:block">
   <nav class="sidebar-nav sticky top-20 max-h-[calc(100vh-5rem)] overflow-y-auto py-6 pr-4">
+    <ul class="sidebar-section-list mb-3">
+      <li>
+        <a
+          href="/whats-new/"
+          class={isActive('/whats-new/') ? 'sidebar-link-active sidebar-link' : 'sidebar-link'}
+        >
+          What's New
+        </a>
+      </li>
+    </ul>
     {sidebarSections.map(section => (
       <details class="sidebar-section mb-2" open={sectionHasActive(section.children) || section.order <= 2}>
         <summary class="sidebar-section-toggle">

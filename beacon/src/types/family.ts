@@ -3,14 +3,72 @@ export interface FamilyMember {
   name: string;
   avatar: string; // emoji or image URL
   color: string; // hex color
-  pin?: string; // 4-6 digit PIN
+  /**
+   * Write-only plaintext sent to Beacon to set or replace the PIN.
+   * The server stores a hash and does not return this field.
+   * `null` or `''` clears the PIN. Omit it to leave the stored PIN alone.
+   */
+  pin?: string | null;
+  /** True when a PIN hash is stored. The digits are not on this device. */
+  hasPin?: boolean;
   role: 'parent' | 'child';
+  /**
+   * Optional Home Assistant entity turned on when this child finishes today's
+   * chores and off when they don't. Only `switch`, `input_boolean`, `light`,
+   * and `fan` are honored. Omitted for members that don't use it — existing
+   * member records stay valid without this field.
+   */
+  privilegeEntityId?: string;
   calendar_entity?: string; // HA calendar entity_id (primary calendar)
   /** Additional HA calendar entity_ids linked to this member (e.g. a
    *  kid's sports team calendar), so their events group under this member
    *  too instead of falling into the "Other" bucket. `calendar_entity`
    *  remains the primary/back-compat single-calendar field. */
   additional_calendar_entities?: string[];
+  /**
+   * Kid Display layout for this person.
+   * `younger` is the original screen: avatar, greeting, clock, current
+   * routine, assigned chores, and the celebration when those are done.
+   * `older` keeps that and adds a read-only family calendar.
+   * Omitted on older stored records; readers treat that as `younger`.
+   */
+  kidDisplayStyle?: KidDisplayStyle;
+  /**
+   * Younger Kid Display shows one huge Now card and a Next preview.
+   * Omitted means on. Set false to show the picture grid instead.
+   */
+  kidNowNext?: boolean;
+  /** Speaker buttons and a spoken celebration. Omitted means off. */
+  kidReadAloud?: boolean;
+  /**
+   * The child can pick a color, avatar, and buddy on their display.
+   * Omitted means allowed. Set false to keep those choices in Settings.
+   */
+  kidMakeItMine?: boolean;
+  /** Companion on the Kid Display. Omitted means Beam. Older ids still render. */
+  kidBuddy?: 'beam' | 'owl' | 'fox' | 'star';
+  /**
+   * Older calendar. `mine` is this child's events plus Family calendars.
+   * `all` is every event the dashboard already shows. Omitted means mine.
+   */
+  kidCalendarScope?: 'mine' | 'all';
+  /** Older Kid Display savings bar. The child cannot edit it. */
+  kidSavingsGoal?: {
+    name: string;
+    amount_cents: number;
+    image?: string;
+  };
+}
+
+/** Layout of this person's Kid Display. Missing values are `younger`. */
+export type KidDisplayStyle = 'younger' | 'older';
+
+export function normalizeKidDisplayStyle(value: unknown): KidDisplayStyle {
+  return value === 'older' ? 'older' : 'younger';
+}
+
+export function kidDisplayStyleMissing(value: unknown): boolean {
+  return value !== 'younger' && value !== 'older';
 }
 
 export interface Chore {
@@ -22,8 +80,32 @@ export interface Chore {
   icon?: string; // emoji
   /** When true, only one assignee is responsible each week, rotating in order. */
   rotate_weekly?: boolean;
-  /** Optional due time, 'HH:MM' (24h). Overdue chores are flagged in kid mode. */
+  /** Legacy fork field for due time ('HH:MM'); superseded by upstream `dueBy`. */
   due_time?: string;
+  /** Kid Display photo: a server id or a data URL. */
+  photo?: string;
+  /** Optional local time HH:mm. Shown as a neutral chip, not a countdown. */
+  dueBy?: string;
+}
+
+/**
+ * Stored as `member_id` when a guest checks off a chore that is not assigned
+ * to a family member. It is not a member, so it earns no points and no streak.
+ */
+export const UNCREDITED_MEMBER_ID = '';
+
+/**
+ * Guest check-offs of an assigned chore stay on that assignee. A guest
+ * check-off of a chore that is not assigned to `memberId` is stored with
+ * no member.
+ */
+export function memberCreditedForCompletion(
+  memberId: string,
+  assignedTo: readonly string[] | undefined,
+  by?: 'guest',
+): string {
+  if (by === 'guest' && !(assignedTo ?? []).includes(memberId)) return UNCREDITED_MEMBER_ID;
+  return memberId;
 }
 
 export interface ChoreCompletion {
@@ -31,13 +113,23 @@ export interface ChoreCompletion {
   member_id: string;
   completed_at: string; // ISO date string for serialization
   verified_by?: string; // member ID of verifying parent
+  /**
+   * Who checked the chore off when it was not a family member on this screen.
+   * Omitted for ordinary check-offs so existing completion records stay valid.
+   */
+  by?: 'guest';
 }
 
 export interface Streak {
   member_id: string;
   current: number;
   longest: number;
-  last_completed: string; // ISO date string
+  last_completed: string; // ISO timestamp of the completion that last counted
+  /**
+   * Chore day (YYYY-MM-DD) that last counted. Set on the next new chore day.
+   * Older rows omit it and are not backfilled.
+   */
+  last_chore_day?: string;
 }
 
 export interface Routine {
@@ -52,6 +144,11 @@ export interface RoutineTask {
   id: string;
   name: string;
   order: number;
+  icon?: string;
+  /** Kid Display photo: a server id or a data URL. */
+  photo?: string;
+  /** Optional local time HH:mm. Shown as a neutral chip, not a countdown. */
+  dueBy?: string;
 }
 
 /** A member checking off one routine task on one day (mirrors ChoreCompletion) */
@@ -207,7 +304,9 @@ export function isChoreAssignedTo(chore: Chore, memberId: string, date: Date = n
 
 /** True when a due time ('HH:MM') has passed today. */
 export function isChoreOverdue(chore: Chore, done: boolean, now: Date = new Date()): boolean {
-  if (done || !chore.due_time) return false;
-  const [h, m] = chore.due_time.split(':').map(Number);
+  const due = chore.dueBy || chore.due_time;
+  if (done || !due) return false;
+  const [h, m] = due.split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return false;
   return now.getHours() * 60 + now.getMinutes() > h * 60 + m;
 }

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { usePhotos } from '../hooks/usePhotos';
 import { useTranslation } from '../i18n';
+import { withDeviceSession } from '../api/device-session';
 import { NowPlayingBar } from './NowPlayingBar';
 import { MediaPlayer } from '../types/music';
 
@@ -15,6 +16,7 @@ interface PhotoFrameProps {
   showClock?: boolean;
   showWeather?: boolean;
   intervalSeconds?: number;
+  photoDirectory?: string;
   weatherText?: string;
   /** Music state — pass these to show NowPlayingBar over photos */
   musicPlayer?: MediaPlayer | null;
@@ -44,6 +46,7 @@ export function PhotoFrame({
   showClock = true,
   showWeather = false,
   intervalSeconds = 30,
+  photoDirectory,
   weatherText,
   musicPlayer,
   onMusicPlay,
@@ -61,7 +64,7 @@ export function PhotoFrame({
     isActive,
     setActive,
     photoCount,
-  } = usePhotos(['ha_media', 'local'], intervalSeconds);
+  } = usePhotos(['ha_media', 'local', 'google_photos'], intervalSeconds, photoDirectory);
 
   const [showControls, setShowControls] = useState(false);
   const [clock, setClock] = useState(formatClock());
@@ -144,7 +147,7 @@ export function PhotoFrame({
       <div className="photo-frame-image-wrapper" key={fadeKey}>
         <img
           className="photo-frame-image"
-          src={currentPhoto?.url}
+          src={currentPhoto?.url ? withDeviceSession(currentPhoto.url) : undefined}
           alt={currentPhoto?.caption || t('photoFrame.photoAlt')}
         />
       </div>

@@ -1,0 +1,176 @@
+---
+title: "Android app"
+description: "Sideload the signed Beacon APK from a GitHub release, verify its checksum, and connect it to the Beacon add-on or straight to your Home Assistant URL."
+order: 6
+---
+
+# Install the Android app
+
+Each Beacon release includes a signed Android APK. Install it on a tablet or phone by sideloading. The app is the Beacon interface, packaged with Capacitor. It can connect to the Beacon add-on, or straight to your Home Assistant server.
+
+iOS builds are not published. App Store and TestFlight distribution need an Apple developer account.
+
+:::note[Running the Beacon add-on?]
+From Beacon **1.59.0**, the app can connect to the add-on and show its chores, lists, calendars and photos. See [Connect to the Beacon add-on](#connect-to-the-beacon-add-on).
+:::
+
+---
+
+## Download the APK
+
+1. Open the [Beacon releases](https://github.com/asachs01/beacon/releases) page.
+2. On the release you want, download both files:
+   - `beacon-vX.Y.Z.apk` — the app
+   - `beacon-vX.Y.Z.apk.sha256` — the SHA-256 checksum
+
+Copy both files into the same folder. The checksum file names the APK, so the names have to stay together.
+
+---
+
+## Verify the checksum
+
+Check the APK before you install it. The `.sha256` file is the output of `sha256sum`.
+
+**Linux:**
+
+```bash
+sha256sum -c beacon-vX.Y.Z.apk.sha256
+```
+
+**macOS:**
+
+```bash
+shasum -a 256 -c beacon-vX.Y.Z.apk.sha256
+```
+
+You want `beacon-vX.Y.Z.apk: OK`. If the check fails, delete the APK and download it again. Do not install a file that does not match.
+
+---
+
+## Allow install from unknown sources
+
+Android blocks APKs that do not come from the Play Store until you allow them.
+
+**Android 8 and newer:**
+
+1. Open **Settings → Apps → Special app access → Install unknown apps**.
+2. Pick the app you will use to open the APK (Chrome, Files, or your file manager).
+3. Turn on **Allow from this source**.
+
+**Older Android:**
+
+1. Open **Settings → Security**.
+2. Turn on **Unknown sources**.
+
+Then open `beacon-vX.Y.Z.apk` on the device and tap **Install**.
+
+You can turn the unknown-sources permission back off after the install.
+
+---
+
+## Connect to the Beacon add-on
+
+This needs Beacon **1.59.0** or later on both the app and the add-on. Version 1.59.0 also changed the add-on so the app can reach it.
+
+The app reaches the add-on on its own port, so map that port first: in **Settings → Add-ons → Beacon → Configuration → Network**, enter a host port next to `3000/tcp` (for example `3000`), save, and restart the add-on. See [Open the add-on without a Home Assistant login](/docs/getting-started/pairing/#open-the-add-on-without-a-home-assistant-login).
+
+1. Install the APK from the [Beacon releases](https://github.com/asachs01/beacon/releases) page, as described above.
+2. On the first screen, choose **I run the Beacon add-on**. The other choice, **Connect directly to Home Assistant**, is the original URL-and-token setup for people who don't run the add-on.
+3. Under **Beacon add-on URL**, enter the add-on's address including the port, usually `http://homeassistant.local:3000`, and tap **Connect**.
+4. On the **Pair this device** screen, enter the family PIN or the 6-digit pairing code from the add-on log (**Settings → Add-ons → Beacon → Log**), then choose **Pair this device**. You don't need a Home Assistant long-lived token in this mode.
+5. From then on, your lists, chores, photos and the rest of the dashboard come from the add-on.
+
+Too many wrong tries lock pairing for a while, and the screen shows when you can try again. Choosing **Rotate pairing code** in **Settings → Devices** stops the old code from working, but devices that are already paired stay paired. To sign one out, choose **Revoke** next to it under **Paired devices**. See [Pairing a device](/docs/getting-started/pairing/).
+
+To disconnect or switch modes, open **Settings → About** and choose **Disconnect / switch mode**. The same button is on the pairing screen if you need to leave before pairing works. It clears the add-on URL, the device session and any stored Home Assistant credentials, then goes back to the first screen.
+
+You can also open the same `http://homeassistant.local:3000` address in the phone's browser and pair there instead of using the app.
+
+---
+
+## Point Beacon at your Home Assistant URL
+
+This is the **Connect directly to Home Assistant** setup, for people who don't run the Beacon add-on. The APK already contains the Beacon UI, and in this mode it keeps Beacon's own data on the device.
+
+1. On the first screen, choose **Connect directly to Home Assistant** (versions before 1.59.0 show **Get Started**).
+2. Enter the **Home Assistant URL** the tablet can actually reach. Examples:
+   - `https://homeassistant.local:8123` on your LAN
+   - `http://192.168.1.20:8123` if you use the host's IP
+   - your Nabu Casa or reverse-proxy URL if the tablet is not on the same network
+
+   Use your Home Assistant port. New HA OS installs from 2026.8 default to port 80 (existing installs keep their port; Container stays on 8123), so if `:8123` doesn't connect, try the address without it.
+3. Tap **Connect**.
+4. Create a long-lived access token in Home Assistant: open your profile, scroll to **Long-lived access tokens**, and choose **Create Token**. Paste that token into Beacon.
+
+The app page runs from `https://localhost` inside the app, so Home Assistant has to allow that origin.
+
+**Home Assistant 2026.8 and newer:**
+
+1. Go to **Settings > System > Network**, then find the **HTTP server** section.
+2. Add `https://localhost` to **CORS allowed origins**. Include the scheme.
+3. Save. Saving restarts Home Assistant.
+4. After the restart, confirm the new settings when Home Assistant asks. If you do not confirm them within 5 minutes, Home Assistant goes back to the previous settings.
+
+From 2026.8, Home Assistant imports any `http:` block from `configuration.yaml` once, then ignores it. If you still have one, **Settings > System > Repairs** shows **HTTP YAML configuration is ignored after migration**, and edits to that block do nothing. Check that the imported values are right under **HTTP server**, remove the `http:` block from `configuration.yaml`, and restart Home Assistant.
+
+**Home Assistant 2026.7 and earlier:**
+
+Add the origin under `http:` in `configuration.yaml`, then restart Home Assistant:
+
+```yaml
+http:
+  cors_allowed_origins:
+    - https://localhost
+```
+
+### Tailscale or a reverse proxy
+
+If Home Assistant sits behind a reverse proxy or Tailscale Serve, it rejects the proxy's requests until it trusts that proxy.
+
+**Home Assistant 2026.8 and newer:** in **Settings > System > Network > HTTP server**, turn on **Trust X-Forwarded-For** and add the proxy to **Trusted proxies**. For Tailscale Serve on the Home Assistant machine, add `127.0.0.1` and `100.64.0.0/10`, Tailscale's address range. Keep `https://localhost` in **CORS allowed origins**. Save, then confirm the settings within 5 minutes after the restart.
+
+When you enter a network range, use the network address (for example `192.168.1.0/24`), not a host address such as `192.168.1.50/24`.
+
+**Home Assistant 2026.7 and earlier:** set the same options under `http:` in `configuration.yaml`, then restart Home Assistant:
+
+```yaml
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    - 127.0.0.1
+    - 100.64.0.0/10
+  cors_allowed_origins:
+    - https://localhost
+```
+
+### When Connect fails
+
+The setup screen names the failure. On the Android app it reads the real HTTP status, so these are separate cases:
+
+- **Add `https://localhost` to the CORS allowed origins** (older builds say **blocked this app**) — Home Assistant answered 200 or 401, and the app could not read that reply. Add the origin the message shows to **CORS allowed origins**, as described above.
+- **Add the proxy's address to trusted proxies** (older builds say **rejected the request (HTTP 400)**) — Home Assistant refused the request. This is usually a reverse proxy or Tailscale Serve sending `X-Forwarded-For`. Turn on **Trust X-Forwarded-For** and add the proxy to **Trusted proxies**, as described in [Tailscale or a reverse proxy](#tailscale-or-a-reverse-proxy). A quick check: open the same Home Assistant URL with `/api/` on the end in the phone's browser. HTTP 400 is this proxy rejection, not a missing CORS origin.
+- **HTTP 403** — Home Assistant refused the device. It may have banned the address after failed logins. Check `ip_bans.yaml` in the Home Assistant config directory, and the HTTP integration log.
+- **Connection failed (HTTP …)** — Home Assistant answered with another status, such as a 404 or a proxy error page. Check the URL and anything in front of Home Assistant.
+- **Could not reach Home Assistant** — nothing answered. Check the URL, and try the host's IP instead of `homeassistant.local`.
+
+In a browser, Beacon cannot read the status of a blocked reply. That message names both usual causes: add the shown origin to **CORS allowed origins**, or add the proxy to **Trusted proxies** when a proxy is rejecting the request.
+
+If Home Assistant changes made no difference, open **Settings > System > Repairs**. **HTTP YAML configuration is ignored after migration** means you edited `configuration.yaml` on 2026.8 or newer. Make the change under **Settings > System > Network > HTTP server** instead.
+
+Older versions of the Android app block plain `http://` Home Assistant URLs, including `http://homeassistant.local:8123` and IP addresses. They show **Could not reach Home Assistant** even when the URL works in the phone's browser. Install the latest APK from the [releases](https://github.com/asachs01/beacon/releases) page. On an older APK, use an `https://` URL such as your Nabu Casa address.
+
+In this mode, use the Home Assistant URL, not the add-on's ingress path. The ingress path is for the browser panel, and the app calls the Home Assistant API directly.
+
+In this mode the app never asks you to pair. To use the add-on's data instead, see [Connect to the Beacon add-on](#connect-to-the-beacon-add-on).
+
+The tablet and Home Assistant have to see each other. A URL that works on your laptop still has to resolve from the tablet.
+
+---
+
+## Updates
+
+Download the newer `beacon-vX.Y.Z.apk` from the next release, verify its checksum the same way, and open it. Android installs it over the existing app.
+
+That only works when the new APK is signed with the **same release key** as the copy already on the device. Beacon's release builds use one keystore for that reason. If a build were signed with a different key, Android would refuse the update. Uninstalling the old app would let the new one install, and the saved Home Assistant URL and token would be cleared.
+
+Keep that signing key. Losing it means later releases cannot update the copies people already installed.

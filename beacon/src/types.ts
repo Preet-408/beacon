@@ -1,3 +1,9 @@
+import {
+  resolvePersonColor,
+  resolveMemberColor,
+  findMemberForCalendar,
+} from './utils/calendar-colors';
+
 export type RecurrenceFrequency = 'none' | 'daily' | 'weekly' | 'monthly';
 
 export interface CalendarEvent {
@@ -10,6 +16,8 @@ export interface CalendarEvent {
   location?: string;
   calendarId: string;
   calendarName: string;
+  /** All calendar IDs this event appeared on before deduplication (if merged). */
+  sourceCalendarIds?: string[];
   color: string;
   recurrence?: RecurrenceFrequency;
   recurrenceEnd?: string;
@@ -30,6 +38,13 @@ export interface CalendarInfo {
   id: string;
   name: string;
   color: string;
+}
+
+/** Layout of the calendar tab. Week is the historical default. */
+export type CalendarLayout = 'week' | 'month';
+
+export function normalizeCalendarLayout(value: unknown): CalendarLayout {
+  return value === 'month' ? 'month' : 'week';
 }
 
 export interface WeatherData {
@@ -85,13 +100,15 @@ export function getCalendarColor(index: number): string {
  * import between types.ts and types/family.ts.
  */
 export interface CalendarColorMember {
+  name?: string;
   color: string;
   calendar_entity?: string;
   additional_calendar_entities?: string[];
 }
 
 /**
- * Picks a calendar's display color: user override > linked family member >
+ * Picks a calendar's display color: user override > canonical kid/person
+ * color (Gurbaaz/Baaz = blue, Gurnaaz/Naaz = pink) > linked family member >
  * defaultColor > positional preset. Single source of truth so every view
  * (Dashboard, Calendar, Settings) agrees.
  */
@@ -102,18 +119,18 @@ export function resolveCalendarColor(
     calendarColors?: Record<string, string>;
     members?: CalendarColorMember[];
     defaultColor?: string;
+    calendarName?: string;
   },
 ): string {
   const userColor = options?.calendarColors?.[calendarId];
   if (userColor) return userColor;
 
-  const members = options?.members || [];
-  const linkedMember = members.find(
-    (m) =>
-      m.calendar_entity === calendarId ||
-      m.additional_calendar_entities?.includes(calendarId),
-  );
-  if (linkedMember?.color) return linkedMember.color;
+  const kidColor =
+    resolvePersonColor(calendarId) ?? resolvePersonColor(options?.calendarName);
+  if (kidColor) return kidColor;
+
+  const linkedMember = findMemberForCalendar(calendarId, options?.members);
+  if (linkedMember?.color) return resolveMemberColor(linkedMember);
 
   return options?.defaultColor ?? getCalendarColor(index);
 }
@@ -124,6 +141,8 @@ const PASTEL_MAP: Record<string, string> = {
   '#8b5cf6': '#ddd6fe', // lavender
   '#f97316': '#fed7aa', // coral
   '#14b8a6': '#99f6e4', // teal
+  '#3b82f6': '#bfdbfe', // blue (Gurbaaz)
+  '#ec4899': '#fbcfe8', // pink (Gurnaaz)
 };
 
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{6})$/;
@@ -131,8 +150,8 @@ const HEX_COLOR_RE = /^#([0-9a-fA-F]{6})$/;
 /**
  * Lightens an arbitrary hex color by mixing it toward white. Used for
  * custom per-calendar colors and family-member colors that fall outside
- * the fixed 4-category palette (which use hand-picked PASTEL_MAP entries
- * instead, since those look better than the generic algorithm).
+ * the fixed PASTEL_MAP entries (which use hand-picked pastels instead,
+ * since those look better than the generic algorithm).
  */
 function lightenHex(hex: string, amount = 0.72): string {
   const match = HEX_COLOR_RE.exec(hex);
@@ -147,14 +166,16 @@ function lightenHex(hex: string, amount = 0.72): string {
 }
 
 export function getPastelColor(fullColor: string): string {
-  if (PASTEL_MAP[fullColor]) return PASTEL_MAP[fullColor];
+  const lower = fullColor.toLowerCase();
+  if (PASTEL_MAP[lower]) return PASTEL_MAP[lower];
   if (HEX_COLOR_RE.test(fullColor)) return lightenHex(fullColor);
   return '#e5e7eb';
 }
 
 export function getFullColor(fullColor: string): string {
+  const lower = fullColor.toLowerCase();
   // If the color is already a known full color, return it
-  if (PASTEL_MAP[fullColor]) return fullColor;
+  if (PASTEL_MAP[lower]) return lower;
   // Any other valid hex color (custom calendar color or family-member
   // color) is used as-is so it actually shows up distinctly.
   if (HEX_COLOR_RE.test(fullColor)) return fullColor;

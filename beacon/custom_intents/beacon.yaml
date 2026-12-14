@@ -1,6 +1,11 @@
 # Beacon Custom Intent Handlers
 # These call HA services in response to voice commands.
 # Requires: Beacon add-on running, todo entities, calendar entities.
+#
+# Assist renders speech with the sentence slots and action_response.
+# action_response is set only when the script stops and names a
+# response_variable. A response_variable on a service call stays inside
+# the script, so speech must read action_response, not that name.
 
 # ── List Management ──────────────────────────────────────────────
 BeaconAddItem:
@@ -12,32 +17,165 @@ BeaconAddItem:
   speech:
     text: "Added {{ item }} to the {{ list_name }} list."
 
+# Check off marks a Home Assistant to-do item completed.
+# Uncheck marks it needs_action. Neither one writes a Beacon chore.
+# The spoken name is matched across to-do lists, then todo.update_item
+# runs on that list. The wall voice API calls the same service and status.
+BeaconCheckOffItem:
+  action:
+    - service: todo.get_items
+      continue_on_error: true
+      data:
+        status:
+          - needs_action
+          - completed
+      target:
+        entity_id: "{{ states.todo | default([]) | map(attribute='entity_id') | list }}"
+      response_variable: beacon_lists
+    - variables:
+        beacon_target: >-
+          {%- set raw = beacon_lists | default({}, true) -%}
+          {%- set lists = raw.service_response if raw is mapping and raw.service_response is mapping else raw -%}
+          {%- if lists is not mapping -%}
+            {%- set lists = {} -%}
+          {%- endif -%}
+          {%- set wanted = item | lower | trim -%}
+          {%- set ns = namespace(entity='', uid='') -%}
+          {%- for entity_id, payload in lists.items() -%}
+            {%- set entries = payload['items'] if payload is mapping else [] -%}
+            {%- for entry in entries -%}
+              {%- if ns.entity == '' and (entry.summary | default('') | lower | trim) == wanted -%}
+                {%- set ns.entity = entity_id -%}
+                {%- set ns.uid = entry.uid | default(entry.summary, true) -%}
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endfor -%}
+          {{ ns.entity ~ '\n' ~ ns.uid }}
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ beacon_target.split('\n')[0] | trim | length > 0 }}"
+          sequence:
+            - service: todo.update_item
+              target:
+                entity_id: "{{ beacon_target.split('\n')[0] | trim }}"
+              data:
+                item: "{{ beacon_target.split('\n')[1] | default(item, true) | trim }}"
+                status: completed
+    - variables:
+        beacon_reply:
+          response: >-
+            {% if beacon_target.split('\n')[0] | trim | length > 0 %}
+            Marked {{ item }} as done.
+            {% else %}
+            I could not find {{ item }} on a to-do list.
+            {% endif %}
+    - stop: ""
+      response_variable: beacon_reply
+  speech:
+    text: "{{ action_response.response | default('Marked ' ~ item ~ ' as done.', true) | trim }}"
+
+BeaconUncheckItem:
+  action:
+    - service: todo.get_items
+      continue_on_error: true
+      data:
+        status:
+          - needs_action
+          - completed
+      target:
+        entity_id: "{{ states.todo | default([]) | map(attribute='entity_id') | list }}"
+      response_variable: beacon_lists
+    - variables:
+        beacon_target: >-
+          {%- set raw = beacon_lists | default({}, true) -%}
+          {%- set lists = raw.service_response if raw is mapping and raw.service_response is mapping else raw -%}
+          {%- if lists is not mapping -%}
+            {%- set lists = {} -%}
+          {%- endif -%}
+          {%- set wanted = item | lower | trim -%}
+          {%- set ns = namespace(entity='', uid='') -%}
+          {%- for entity_id, payload in lists.items() -%}
+            {%- set entries = payload['items'] if payload is mapping else [] -%}
+            {%- for entry in entries -%}
+              {%- if ns.entity == '' and (entry.summary | default('') | lower | trim) == wanted -%}
+                {%- set ns.entity = entity_id -%}
+                {%- set ns.uid = entry.uid | default(entry.summary, true) -%}
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endfor -%}
+          {{ ns.entity ~ '\n' ~ ns.uid }}
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ beacon_target.split('\n')[0] | trim | length > 0 }}"
+          sequence:
+            - service: todo.update_item
+              target:
+                entity_id: "{{ beacon_target.split('\n')[0] | trim }}"
+              data:
+                item: "{{ beacon_target.split('\n')[1] | default(item, true) | trim }}"
+                status: needs_action
+    - variables:
+        beacon_reply:
+          response: >-
+            {% if beacon_target.split('\n')[0] | trim | length > 0 %}
+            Unchecked {{ item }}.
+            {% else %}
+            I could not find {{ item }} on a to-do list.
+            {% endif %}
+    - stop: ""
+      response_variable: beacon_reply
+  speech:
+    text: "{{ action_response.response | default('Unchecked ' ~ item ~ '.', true) | trim }}"
+
 # ── Chore Tracking ──────────────────────────────────────────────
-# Marks a chore as complete in a todo list named "chores".
-# Adjust entity_id if your chore list has a different name.
+# Completes the chore in Beacon's FamilyStore via the add-on.
+# This does not write to todo.chores. Requires rest_command.beacon_complete_chore
+# (see beacon_rest_command.yaml) so Assist can call
+# POST /beacon-action/complete-chore and speak the reply, including
+# when the title matches more than one person or chore.
 BeaconCompleteChore:
   action:
-    - service: todo.update_item
+    - service: rest_command.beacon_complete_chore
       data:
-        entity_id: "todo.chores"
-        item: "{{ chore }}"
-        status: "completed"
+        chore: "{{ chore }}"
+        name: ""
+      response_variable: beacon_chore
+    - stop: ""
+      response_variable: beacon_chore
   speech:
-    text: "Marked {{ chore }} as done."
+    text: >
+      {% set raw = action_response.content | default('', true) %}
+      {% if raw is mapping %}
+        {{ raw.response | default('Marked ' ~ chore ~ ' as done.', true) }}
+      {% else %}
+        {% set parsed = raw | from_json(default={}) %}
+        {{ parsed.response | default('Marked ' ~ chore ~ ' as done.', true) }}
+      {% endif %}
 
 BeaconCompleteChoreByPerson:
   action:
-    - service: todo.update_item
+    - service: rest_command.beacon_complete_chore
       data:
-        entity_id: "todo.chores"
-        item: "{{ chore }}"
-        status: "completed"
+        chore: "{{ chore }}"
+        name: "{{ name }}"
+      response_variable: beacon_chore
+    - stop: ""
+      response_variable: beacon_chore
   speech:
-    text: "{{ name }} finished {{ chore }}. Nice work!"
+    text: >
+      {% set raw = action_response.content | default('', true) %}
+      {% if raw is mapping %}
+        {{ raw.response | default(name ~ ' finished ' ~ chore ~ '.', true) }}
+      {% else %}
+        {% set parsed = raw | from_json(default={}) %}
+        {{ parsed.response | default(name ~ ' finished ' ~ chore ~ '.', true) }}
+      {% endif %}
 
 # ── Calendar ────────────────────────────────────────────────────
-# Calendar queries use the built-in conversation response.
-# HA Assist will read today's events from the default calendar.
+# Reads calendar.family. stop returns the get_events reply so speech
+# can read action_response['calendar.family']['events'].
 BeaconCalendarToday:
   action:
     - service: calendar.get_events
@@ -47,9 +185,11 @@ BeaconCalendarToday:
         start_date_time: "{{ now().strftime('%Y-%m-%dT00:00:00') }}"
         end_date_time: "{{ now().strftime('%Y-%m-%dT23:59:59') }}"
       response_variable: result
+    - stop: ""
+      response_variable: result
   speech:
     text: >-
-      {% set events = result['calendar.family']['events'] %}
+      {% set events = action_response['calendar.family']['events'] %}
       {% if events | length == 0 %}
         Nothing on the calendar today.
       {% else %}
@@ -68,9 +208,11 @@ BeaconCalendarTomorrow:
         start_date_time: "{{ (now() + timedelta(days=1)).strftime('%Y-%m-%dT00:00:00') }}"
         end_date_time: "{{ (now() + timedelta(days=1)).strftime('%Y-%m-%dT23:59:59') }}"
       response_variable: result
+    - stop: ""
+      response_variable: result
   speech:
     text: >-
-      {% set events = result['calendar.family']['events'] %}
+      {% set events = action_response['calendar.family']['events'] %}
       {% if events | length == 0 %}
         Nothing on the calendar tomorrow.
       {% else %}
@@ -113,9 +255,11 @@ BeaconGroceryList:
       data:
         status: "needs_action"
       response_variable: result
+    - stop: ""
+      response_variable: result
   speech:
     text: >-
-      {% set items = result['todo.grocery']['items'] %}
+      {% set items = action_response['todo.grocery']['items'] %}
       {% if items | length == 0 %}
         The grocery list is empty.
       {% else %}
@@ -125,22 +269,40 @@ BeaconGroceryList:
         {% endfor %}.
       {% endif %}
 
+# Reads today's remaining chores from Beacon's family chart.
+# Does not read todo.chores. Requires rest_command.beacon_chores_left.
 BeaconChoreStatus:
   action:
-    - service: todo.get_items
-      target:
-        entity_id: "todo.chores"
+    - service: rest_command.beacon_chores_left
       data:
-        status: "needs_action"
-      response_variable: result
+        name: ""
+      response_variable: beacon_chores
+    - stop: ""
+      response_variable: beacon_chores
   speech:
-    text: >-
-      {% set items = result['todo.chores']['items'] %}
-      {% if items | length == 0 %}
-        All chores are done!
+    text: >
+      {% set raw = action_response.content | default('', true) %}
+      {% if raw is mapping %}
+        {{ raw.response | default('All chores are done today.', true) }}
       {% else %}
-        {{ items | length }} chore{{ 's' if items | length > 1 else '' }} left:
-        {% for i in items %}
-          {{ i.summary }}{% if not loop.last %}, {% endif %}
-        {% endfor %}.
+        {% set parsed = raw | from_json(default={}) %}
+        {{ parsed.response | default('All chores are done today.', true) }}
+      {% endif %}
+
+BeaconChoreStatusByPerson:
+  action:
+    - service: rest_command.beacon_chores_left
+      data:
+        name: "{{ name }}"
+      response_variable: beacon_chores
+    - stop: ""
+      response_variable: beacon_chores
+  speech:
+    text: >
+      {% set raw = action_response.content | default('', true) %}
+      {% if raw is mapping %}
+        {{ raw.response | default('I could not read the chore chart.', true) }}
+      {% else %}
+        {% set parsed = raw | from_json(default={}) %}
+        {{ parsed.response | default('I could not read the chore chart.', true) }}
       {% endif %}

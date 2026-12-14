@@ -1,7 +1,7 @@
 ---
 title: "Screen Saver"
-description: "Beacon's screen saver and display protection — dim mode, clock screensaver, anti-burn-in, and wake behavior."
-order: 10
+description: "Beacon's screen saver and display protection — dim mode, clock and photo modes, anti-burn-in, and wake behavior."
+order: 11
 ---
 
 # Screen Saver
@@ -15,14 +15,18 @@ Beacon includes a built-in screen saver to protect wall-mounted displays from bu
 | Phase | Trigger | What happens |
 |-------|---------|-------------|
 | **Awake** | User interaction | Normal display — Beacon UI is fully visible |
-| **Dim** | 5 minutes of inactivity | A semi-transparent dark overlay covers the screen |
-| **Screensaver** | 10 minutes of inactivity | A moving clock replaces the UI entirely |
+| **Dim** | **Dim After** minutes of inactivity (default 5) | A semi-transparent dark overlay covers the screen |
+| **Screensaver** | **Screen Saver After** (`screenSaverTimeout`, default 5 minutes) | The configured screen saver replaces the UI |
+
+`screenSaverTimeout` is the number of minutes of inactivity before the screensaver phase. The default is **5**. It is not doubled, and it does not set the dim delay. **Dim After** (`dimTimeout`) is a separate setting that also defaults to 5 minutes.
+
+Both timers count from the last interaction, and Beacon checks them every 10 seconds. With both at their default of 5 minutes, the screensaver appears at 5 minutes and the dim step is skipped. To see the dim step first, set **Screen Saver After** higher than **Dim After**, for example dim at 5 and the screensaver at 10.
 
 ---
 
 ## Dim mode
 
-After 5 minutes of no interaction, a dark overlay fades in over the entire UI. The underlying Beacon interface is still partially visible but significantly dimmed.
+After **Dim After** minutes of no interaction (default 5), a dark overlay fades in over the entire UI. The underlying Beacon interface is still partially visible but significantly dimmed.
 
 - The overlay is a full-screen `div` with a dark background
 - Clicking anywhere on the overlay immediately wakes the display (returns to Awake phase)
@@ -34,21 +38,41 @@ After 5 minutes of no interaction, a dark overlay fades in over the entire UI. T
 
 ---
 
-## Clock screensaver
+## Screen saver modes
 
-After 10 minutes of no interaction, the dim overlay is replaced by a full-screen clock screensaver. The display shows:
+**Settings → Display → Screen Saver Mode** chooses what replaces the UI. The default is **Clock**, so an existing install keeps the floating clock until you change it. The Home Assistant add-on option `screen_saver_mode` seeds that choice (`clock`, `photos`, or `photos_clock`). A value saved in Settings takes its place.
+
+| Mode | What it shows |
+|------|----------------|
+| **Clock** | The moving clock described below. This is the default. |
+| **Photo slideshow** | Your photos, full screen, with no clock |
+| **Photo slideshow with clock** | The same photos, with the moving clock on top |
+
+Photo modes reuse the Photos settings. They do not have a second copy of those options:
+
+- **Source** — `photoDirectory` (add-on option `photo_directory`)
+- **Interval** — `photoInterval`, in seconds (add-on option `photo_interval`)
+- **Transition** — `photoTransition`, fade or slide
+
+Beacon loads those photos with the same photo loader as the Photos view. The slideshow advances on `photoInterval` and uses `photoTransition` for the change. A touch, click, or key still leaves the screensaver and returns to the view that was open. It does not open the Photos controls.
+
+If the photo source returns no photos, or the load fails, the screensaver shows the clock instead.
+
+### Clock
+
+In **Clock** mode, and whenever a photo mode falls back, a full-screen clock replaces the screen:
 
 - **Time**: Large text showing the current time (e.g., "2:45")
 - **Date**: Below the time, showing the full date (e.g., "Wednesday, March 28")
 - **Background**: Solid black (or very dark) background
 
-The clock updates every second.
+The clock updates every second. In **Photo slideshow with clock**, the same clock is drawn over the current photo and keeps moving so it does not burn in.
 
 ---
 
 ## Anti-burn-in protection
 
-To prevent the clock from burning into the display (a particular concern with OLED and plasma screens), the clock position moves periodically:
+To prevent the clock from burning into the display (a particular concern with OLED and plasma screens), the clock position moves periodically. This applies to the clock in **Clock** mode and to the clock drawn over photos:
 
 - **Move interval**: Every 30 seconds
 - **Position range**: 15% to 85% of the screen width and height
@@ -76,39 +100,47 @@ The idle timer resets on every interaction, so continuous use keeps the display 
 
 ---
 
+## Night mode
+
+The idle screen saver is separate from [Night mode](/docs/features/night-mode/), which dims the wall on a schedule you set under **Settings → Display → Night mode**. Night mode is off until you turn it on. The screen saver can still run after a period of inactivity, according to the Display settings above.
+
+---
+
 ## Configuration
 
-The screen saver timeout can be adjusted through the `screen_saver_timeout` configuration option:
+The screen saver settings are under **Settings → Display**:
 
-| Setting | Type | Default | Description |
-|---------|------|---------|-------------|
-| `screen_saver_timeout` | integer | `5` | Minutes of inactivity before dim mode activates |
+| Setting | Default | What it does |
+|---------|---------|-------------|
+| **Screen Saver** | On | Turns the dim and screensaver phases on or off |
+| **Screen Saver Mode** | Clock | Clock, photo slideshow, or photo slideshow with a clock. Photo modes use the Photos source, interval, and transition. |
+| **Dim After** | 5 minutes | Minutes of inactivity before the dim overlay (1–30). This is `dimTimeout`. It is not `screenSaverTimeout`. |
+| **Screen Saver After** | 5 minutes | `screenSaverTimeout`. Minutes of inactivity before the screensaver (5–60, in steps of 5). The default is 5. |
 
-The screensaver phase always activates at 2x the dim timeout (e.g., 5-minute dim = 10-minute screensaver, 3-minute dim = 6-minute screensaver).
+The starting value for **Screen Saver After** comes from the `screen_saver_timeout` option (default 5). A value saved in Settings takes its place.
+- **Add-on**: `screen_saver_timeout: 5` and `screen_saver_mode: clock` in the add-on configuration
+- **Docker**: `SCREEN_SAVER_TIMEOUT=5` and `SCREEN_SAVER_MODE=clock`
+- **Development**: `VITE_SCREEN_SAVER_TIMEOUT=5` and `VITE_SCREEN_SAVER_MODE=clock`
 
-**Configuration examples:**
-- **Add-on**: `screen_saver_timeout: 5`
-- **Docker**: `SCREEN_SAVER_TIMEOUT=5`
-- **Development**: `VITE_SCREEN_SAVER_TIMEOUT=5`
-
-> **Note**: The current implementation uses hardcoded values (5 minutes for dim, 10 minutes for screensaver). The configuration option affects the dim timeout; the screensaver timeout is always double.
+See the [settings reference](/docs/reference/settings/) for every display setting.
 
 ---
 
 ## Disabling the screen saver
 
-There is no built-in toggle to disable the screen saver. If you want to prevent it:
-
-1. **Move input periodically**: Some kiosk browsers (like Fully Kiosk Browser) have a "Keep Screen On" or "Prevent Screen Saver" option that simulates touch input at intervals
-2. **Set a very long timeout**: Set `screen_saver_timeout` to a high value like `999` (this would require 999 minutes of inactivity before dimming)
+Turn off **Settings → Display → Screen Saver**. Neither the dim overlay nor the clock or photo slideshow appears while it's off.
 
 ---
 
 ## Troubleshooting
 
-### Screen dims too quickly
+### Screen dims or shows the screensaver too quickly
 
-Increase the `screen_saver_timeout` value. The default of 5 minutes works well for most wall displays, but if your household frequently glances at the display, you may want to increase it to 10 or 15 minutes.
+Raise **Dim After** and **Screen Saver After** in **Settings → Display**. `screenSaverTimeout` defaults to 5 minutes. That is long enough for most wall displays, but if your household glances at the display often, try 10 or 15 minutes.
+
+### Photos were selected, but the clock appears
+
+The photo modes fall back to the clock when the Photos source returns nothing or the load fails. Check **Settings → Photos** (the same source, interval, and transition the screensaver uses) and confirm Home Assistant can list that folder. See [Photos](/docs/features/photos/).
 
 ### Screen does not wake on touch
 
@@ -125,5 +157,5 @@ The anti-burn-in repositioning happens every 30 seconds. Wait at least 30 second
 Screen burn-in is a hardware issue that the software screensaver can only mitigate, not reverse. For OLED displays:
 - Use the screensaver consistently (do not disable it)
 - Reduce the display brightness to 40-60%
-- Consider using a dark theme (Midnight, Dracula, Monokai) which illuminates fewer pixels
+- Consider using a dark theme (Beacon Dark, Dracula, Monokai) which illuminates fewer pixels
 - Some displays have built-in pixel refresh features — enable them in the display's settings menu

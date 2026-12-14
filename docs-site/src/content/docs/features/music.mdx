@@ -1,7 +1,7 @@
 ---
 title: "Music"
 description: "Control music playback from Beacon — Music Assistant setup, player selection, transport controls, volume, and the Now Playing bar."
-order: 6
+order: 7
 ---
 
 # Music
@@ -93,7 +93,7 @@ A volume section at the bottom:
 
 ## Now Playing bar
 
-When music is playing on any media player, a persistent "Now Playing" bar appears at the bottom of the screen. This bar is visible on the Dashboard, Calendar, Chores, and other views — but not on the Music or Photos views.
+When the Music tab is switched on and a media player is playing, a persistent "Now Playing" bar appears at the bottom of the screen. This bar is visible on the Dashboard, Calendar, Chores, and other views — but not on the Music or Photos views. Switch Music off under **Settings → Appearance → Sidebar Tabs** and the bar stays hidden, even if a Home Assistant media player is playing.
 
 The Now Playing bar shows:
 
@@ -106,7 +106,7 @@ The Now Playing bar shows:
 Click on the album art or track info area of the Now Playing bar to open the full Music view.
 
 ### When does the bar appear?
-The bar appears whenever any `media_player.*` entity has a state of `playing`. It disappears when all players are paused, idle, or off.
+The bar appears when the Music tab is on and a `media_player.*` entity has a state of `playing`. It stays hidden when Music is switched off, and it disappears when all players are paused, idle, or off.
 
 ---
 
@@ -120,14 +120,18 @@ If you have multiple media players:
 4. Players currently playing show a "Playing" badge
 5. Click a player to select it
 
-The selected player becomes the active player for all transport and volume controls. If no player is explicitly selected, Beacon automatically selects the first player that is currently playing.
+The selected player becomes the active player for all transport and volume controls. A pick from this dropdown lasts until the app reloads. Leaving Music and coming back keeps it, but it doesn't change your saved default.
+
+From Beacon [1.54.9](https://github.com/asachs01/beacon/releases/tag/v1.54.9), Music opens on your Default Player. To choose the player Music opens on every time, set **Default Player** in **Settings → Integrations**. From Beacon **1.53.1**, Beacon also only controls the Default Player. Picking a different player only from this dropdown isn't enough for its play, pause, skip, and volume buttons to work. If you want to control a different player, make it the Default Player. See [Home Assistant calls Beacon allows](/docs/reference/ha-calls/).
 
 ### Player priority
 
-Beacon resolves the active player in this order:
-1. Any player with state `playing`
-2. The explicitly selected player (via the dropdown)
+When Music loads, Beacon picks the active player in this order:
+1. A player that is already playing
+2. Your **Default Player**, if Home Assistant still lists it
 3. The first player in the list
+
+A player you pick from the dropdown stays selected for the rest of that visit. If you change the Default Player in Settings after picking one here, the new default applies the next time the app loads.
 
 ---
 
@@ -169,7 +173,7 @@ This means:
 
 ### Controls do not respond
 
-1. Check the browser console for errors
+1. Check the browser console for errors. A **403** that says the call is **not allowed by Beacon** means the player isn't set as **Default Player** in **Settings → Integrations** (Beacon 1.53.1 and later). See [Home Assistant calls Beacon allows](/docs/reference/ha-calls/)
 2. Verify the media player supports the service being called (some players do not support skip/previous)
 3. Test the service in **Developer Tools > Services**: call `media_player.media_play` on the entity
 

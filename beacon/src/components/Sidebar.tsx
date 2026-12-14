@@ -12,34 +12,41 @@ import {
   Settings,
   Timer as TimerIcon,
   CloudSun,
+  UtensilsCrossed,
   MoreHorizontal,
   X,
 } from 'lucide-react';
 import beaconIcon from '../assets/beacon-app-icon.svg';
 import { useTranslation, type TranslationKey } from '../i18n';
+import { isTabHidden, splitMobileTabs, type HideableTab } from '../display/hidden-tabs';
 
-export type SidebarView = 'dashboard' | 'calendar' | 'chores' | 'grocery' | 'tasks' | 'leaderboard' | 'rewards' | 'music' | 'photos' | 'timer' | 'weather' | 'settings';
+export type SidebarView = HideableTab | 'settings';
 
 interface SidebarProps {
   activeView: SidebarView;
   onChangeView: (view: SidebarView) => void;
   position?: 'left' | 'right' | 'bottom';
+  /** Guest mode hides Settings. Family and reward edits live there. */
+  showSettings?: boolean;
+  /** Tabs switched off under Settings → Appearance. Settings itself always shows. */
+  hiddenTabs?: readonly string[];
 }
 
 const ICON_SIZE = 24;
 const STROKE_WIDTH = 1.5;
 
-interface NavItem {
-  id: SidebarView;
+export interface NavItem {
+  id: HideableTab;
   icon: React.ReactNode;
   labelKey: TranslationKey;
 }
 
-const NAV_ITEMS: NavItem[] = [
+export const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', icon: <LayoutDashboard size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.dashboard' },
   { id: 'calendar', icon: <Calendar size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.calendar' },
   { id: 'chores', icon: <ListChecks size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.chores' },
   { id: 'grocery', icon: <ShoppingCart size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.grocery' },
+  { id: 'meals', icon: <UtensilsCrossed size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.meals' },
   { id: 'tasks', icon: <ClipboardList size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.tasks' },
   { id: 'leaderboard', icon: <Trophy size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.leaderboard' },
   { id: 'rewards', icon: <Gift size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.rewards' },
@@ -49,19 +56,21 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'weather', icon: <CloudSun size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />, labelKey: 'nav.weather' },
 ];
 
-/** Items shown directly in the mobile bottom tab bar */
-const MOBILE_TAB_IDS: SidebarView[] = ['dashboard', 'calendar', 'chores', 'music'];
-
 export function Sidebar({
   activeView,
   onChangeView,
   position = 'left',
+  showSettings = true,
+  hiddenTabs = [],
 }: SidebarProps) {
   const { t } = useTranslation();
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
-  const mobileTabItems = NAV_ITEMS.filter((item) => MOBILE_TAB_IDS.includes(item.id));
-  const mobileOverflowItems = NAV_ITEMS.filter((item) => !MOBILE_TAB_IDS.includes(item.id));
+  const navItems = NAV_ITEMS.filter((item) => !isTabHidden(hiddenTabs, item.id));
+  const mobileSplit = splitMobileTabs(navItems.map((item) => item.id));
+  const mobileTabItems = navItems.filter((item) => mobileSplit.bar.includes(item.id));
+  const mobileOverflowItems = navItems.filter((item) => mobileSplit.more.includes(item.id));
+  const showMore = mobileOverflowItems.length > 0 || showSettings;
 
   const handleMobileNav = (view: SidebarView) => {
     onChangeView(view);
@@ -83,7 +92,7 @@ export function Sidebar({
 
         {/* Main nav icons */}
         <div className="sidebar-nav-group">
-          {NAV_ITEMS.map((item) => (
+          {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -101,6 +110,7 @@ export function Sidebar({
         <div className="sidebar-divider" />
 
         {/* Bottom utility icons */}
+        {showSettings && (
         <div className="sidebar-nav-group sidebar-nav-group--bottom">
           <button
             type="button"
@@ -112,7 +122,11 @@ export function Sidebar({
             <Settings size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />
           </button>
         </div>
+        )}
       </nav>
+
+      {/* Slot above the bottom nav. The Call button docks here when this bar is the layout in use. */}
+      <div className="intercom-dock" data-intercom-dock="" />
 
       {/* Mobile bottom tab bar (hidden on desktop via CSS) */}
       <nav className="mobile-tab-bar" aria-label={t('nav.mainNavigation')}>
@@ -129,6 +143,7 @@ export function Sidebar({
           </button>
         ))}
         {/* More button */}
+        {showMore && (
         <button
           type="button"
           className={`mobile-tab ${mobileMoreOpen ? 'mobile-tab--active' : ''}`}
@@ -138,6 +153,7 @@ export function Sidebar({
           <MoreHorizontal size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />
           <span className="mobile-tab-label">{t('nav.more')}</span>
         </button>
+        )}
 
         {/* Overflow menu */}
         {mobileMoreOpen && (
@@ -169,6 +185,7 @@ export function Sidebar({
                   <span>{t(item.labelKey)}</span>
                 </button>
               ))}
+              {showSettings && (
               <button
                 type="button"
                 className={`mobile-more-item ${activeView === 'settings' ? 'mobile-more-item--active' : ''}`}
@@ -177,6 +194,7 @@ export function Sidebar({
                 <Settings size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />
                 <span>{t('nav.settings')}</span>
               </button>
+              )}
             </div>
           </>
         )}

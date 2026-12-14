@@ -40,18 +40,22 @@ Content-Type: application/json
 
 | Say | What happens |
 |-----|-------------|
-| `add <item> to <list>` | Adds an item to a todo list (fuzzy name match) |
-| `check off <item>` / `mark <item> as done` | Marks a todo item as completed |
-| `complete <item>` / `finish <item>` | Same as above |
+| `add <item> to <list>` / `put <item> on <list>` | Adds an item to a todo list (fuzzy name match) |
+| `mark <chore> as done` / `I finished <chore>` / `<name> finished <chore>` | Completes a Beacon chore in FamilyStore |
+| `check off <item>` / `complete <item>` / `finish <item>` | Marks a todo item as completed |
+
+The header Beacon receives is `Authorization: Bearer <token>`. From Beacon 1.54.10, copy the `beacon_token` line from Settings → Voice into `secrets.yaml` before you restart Home Assistant. Beacon does not write that file.
 
 ```bash
 # Add an item
 curl -X POST http://<beacon-host>:8099/beacon-action/voice \
+  -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
   -d '{"text": "add eggs to the grocery list"}'
 
 # Complete a chore
 curl -X POST http://<beacon-host>:8099/beacon-action/voice \
+  -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
   -d '{"text": "mark dishes as done"}'
 ```
@@ -69,6 +73,7 @@ The voice API automatically finds the best media player: it prefers one that is 
 
 ```bash
 curl -X POST http://<beacon-host>:8099/beacon-action/voice \
+  -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
   -d '{"text": "set volume to 40"}'
 ```
@@ -83,6 +88,7 @@ Valid views: `dashboard`, `calendar`, `grocery`, `chores`, `music`, `photos`, `s
 
 ```bash
 curl -X POST http://<beacon-host>:8099/beacon-action/voice \
+  -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
   -d '{"text": "show the calendar"}'
 ```
@@ -96,6 +102,7 @@ curl -X POST http://<beacon-host>:8099/beacon-action/voice \
 
 ```bash
 curl -X POST http://<beacon-host>:8099/beacon-action/voice \
+  -H 'Authorization: Bearer <token>' \
   -H 'Content-Type: application/json' \
   -d '{"text": "what'\''s on my calendar"}'
 ```
@@ -112,9 +119,17 @@ When a list or media player command is recognized, Beacon resolves the entity by
 
 The MCP (Model Context Protocol) server exposes Beacon's features as structured tools that LLM agents (Claude Code, Claude Desktop, etc.) can call directly. This is the best approach for AI-powered automation where the LLM decides which actions to take.
 
-### Setup
+The published setup guide is [AI and Voice Control](https://beaconfamily.app/docs/reference/ai-integration/#mcp-server-for-llm-agents).
 
-Add the Beacon MCP server to your client's configuration. For Claude Code:
+**Security.** Turning MCP on gives whoever holds the key control of Home Assistant through Beacon. The process uses the Supervisor token. Treat the key like a long-lived access token.
+
+### Home Assistant add-on
+
+MCP is off by default. It starts only when `mcp_enabled` is on, `mcp_api_key` is at least 32 characters, and you map host port `3001/tcp` (the add-on ships that port as `null`). If the option is on and the key is missing or too short, the add-on logs an error and does not listen. Every HTTP request needs `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+
+### stdio (local process)
+
+stdio does not open a port and does not check the API key. For Claude Code:
 
 ```bash
 claude mcp add beacon -- node /path/to/beacon/mcp-server.cjs
@@ -137,6 +152,10 @@ Or add it to your MCP config file (`mcp-config.json`):
 }
 ```
 
+### Standalone HTTP
+
+`MCP_TRANSPORT=http` or `--http` refuses to listen unless `MCP_API_KEY` is at least 32 characters. An empty key is not an open server.
+
 ### Environment variables
 
 | Variable | Default | Description |
@@ -144,6 +163,10 @@ Or add it to your MCP config file (`mcp-config.json`):
 | `SUPERVISOR_TOKEN` | (none) | **Required.** A Home Assistant long-lived access token |
 | `HA_URL` | `http://supervisor/core` | HA base URL. Change this if running outside the add-on container |
 | `DATA_DIR` | `/data` | Path to Beacon's persistent data directory (for chore data) |
+| `MCP_TRANSPORT` | `stdio` | `http` for the HTTP transport |
+| `MCP_PORT` | `3001` | HTTP port |
+| `MCP_API_KEY` | (none) | **Required for HTTP.** At least 32 characters, or the process does not listen |
+| `BEACON_PLUGIN_ROOT` | `claude-plugin/` next to `mcp-server.cjs` | Optional. Directory of plugin skills and slash commands. Leave unset for the add-on image and a normal checkout. |
 
 To create a long-lived access token: open your HA profile page (click your name in the sidebar), scroll to "Long-lived access tokens", and create one.
 
@@ -254,9 +277,65 @@ Supported actions: `play`, `pause`, `next`, `previous`, `volume`. For volume, in
 
 Reads/writes Beacon's local chore data files (`beacon_chores.json`, `beacon_family_members.json`, `beacon_completions.json` in the data directory).
 
+#### Meal plan tools
+
+**`beacon_get_meal_plan`** -- Read meals for a local calendar day (default today) or a range.
+
+```json
+{ "date": "2026-11-20", "days": 7 }
+```
+
+The response shape is unchanged: `{ "date", "days", "entries" }`.
+
+**`beacon_set_meal_plan`** -- Update the meal plan. The default mode is **merge**:
+
+**Changed in 1.48.0.** `beacon_set_meal_plan` now adds or updates only the meals you send instead of replacing the whole plan. Pass `replace: true` for the old behavior. A null or empty name clears that one date and meal slot.
+
+- Each entry upserts the one slot for its `date` and `meal_type`.
+- An entry with no `id` still matches on `date` and `meal_type`.
+- A `null` or empty `name` clears that slot and removes every entry for that date and meal type.
+- Meals on other dates are left untouched.
+
+```json
+{ "entries": [{ "date": "2026-11-20", "meal_type": "Dinner", "name": "Tacos" }] }
+```
+
+Clear Tuesday dinner without touching the rest of the plan:
+
+```json
+{ "entries": [{ "date": "2026-11-20", "meal_type": "Dinner", "name": "" }] }
+```
+
+Pass `replace: true` to replace the whole plan with `entries`. That is the previous replace-all behavior.
+
+```json
+{ "replace": true, "entries": [{ "date": "2026-11-20", "meal_type": "Dinner", "name": "Tacos" }] }
+```
+
+### Skills and prompts
+
+Clients that call the resources and prompts methods can read the Claude Code plugin through this server. Home Assistant's MCP client does not call those methods, so it only sees tools. `claude-plugin/` is the only source of that markdown. The process reads it from the `claude-plugin` directory next to `mcp-server.cjs` (in the add-on image, `/app/claude-plugin`). Set `BEACON_PLUGIN_ROOT` only when that directory lives somewhere else.
+
+The Claude Code plugin itself does not spawn this process. `claude-plugin/.mcp.json` is an `http` server entry. Set `BEACON_URL` to the full endpoint (`http://<host>:<mapped-port>/mcp`) and `BEACON_MCP_KEY` to the add-on `mcp_api_key`. The plugin sends that key as `Authorization: Bearer`.
+
+`resources/list` returns one resource per `claude-plugin/skills/<name>/SKILL.md`:
+
+| Field | Value |
+|-------|--------|
+| URI | `beacon://skills/<name>` (`<name>` is the skill directory) |
+| `mimeType` | `text/markdown` |
+| `name` | Frontmatter `name`, or the directory name when the skill has none |
+| `description` | Frontmatter `description` |
+
+`resources/read` with that URI returns the `SKILL.md` file. Any other URI is an error. The server opens only the file it enumerated for that directory name.
+
+`prompts/list` returns one prompt per `claude-plugin/commands/*.md`: `chore-status`, `create-chore`, `family-schedule`, and `whats-for-dinner`. Arguments come from the command frontmatter. `prompts/get` returns the command body (frontmatter removed) as a single user message. Arguments you pass are appended after that body, one `name: value` line each.
+
+A new directory under `claude-plugin/skills/` appears on the next `resources/list` with no server code change. It is in the add-on image after `beacon/claude-plugin/` is synced and the image is rebuilt.
+
 ### Protocol details
 
-The MCP server communicates over stdio using JSON-RPC 2.0. It implements the MCP `2024-11-05` protocol version and supports `initialize`, `tools/list`, `tools/call`, and `ping` methods.
+The MCP server communicates over stdio or HTTP using JSON-RPC 2.0. It implements the MCP `2024-11-05` protocol version and supports `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`, `prompts/list`, `prompts/get`, and `ping`. `initialize` advertises `tools`, `resources`, and `prompts`. Tool calls are unchanged.
 
 ---
 
@@ -277,6 +356,7 @@ Beacon ships with custom sentence and intent handler files for [Home Assistant A
 | **BeaconSetTimer** | "Set a timer for 5 minutes", "Start a 10 minute timer" |
 | **BeaconGroceryList** | "What's on the grocery list", "What do we need from the store" |
 | **BeaconChoreStatus** | "What chores are left", "What needs to be done" |
+| **BeaconChoreStatusByPerson** | "What chores does Ada have left", "What's left for Ada" |
 
 ### Installation
 
@@ -288,14 +368,33 @@ beacon/scripts/install-voice-intents.sh
 
 # Or specify it explicitly
 beacon/scripts/install-voice-intents.sh /config
+
+# Print the plan without writing files
+beacon/scripts/install-voice-intents.sh --dry-run /config
 ```
 
-This copies two files into your HA config:
-- `custom_sentences/en/beacon.yaml` -- sentence patterns that HA Assist will recognize
-- `custom_intents/beacon.yaml` -- intent handlers that call HA services in response
+The add-on does not mount or edit Home Assistant's config. In Beacon, open Settings → Voice and download the English sentences, the German sentences, and the intent handlers. Copy each one into the same path inside your Home Assistant config folder (the folder that holds `configuration.yaml`):
 
-After installing, reload the Conversation integration:
-**Developer Tools > YAML configuration reloading > Conversation**
+- `custom_sentences/en/beacon.yaml`
+- `custom_sentences/de/beacon.yaml`
+- `custom_intents/beacon.yaml`
+
+Paste the secrets line from that same screen into `secrets.yaml`. Restart Home Assistant, or reload conversation, after the sentence files are in place. A new `rest_command` still needs a full restart.
+
+Replace `custom_intents/beacon.yaml` when that file is already in the config folder. Calendar, grocery, and chore replies speak from `action_response`, which Home Assistant sets when the script stops and returns the service response. Reload **Intent Script** under **Developer Tools → YAML** after replacing it. The sentence files and `beacon_rest_command.yaml` can stay.
+
+You can also run the included install script on your HA machine. The script copies these files into your HA config:
+- `custom_sentences/en/beacon.yaml` and `custom_sentences/de/beacon.yaml` -- sentence patterns that HA Assist will recognize
+- `custom_intents/beacon.yaml` -- intent handlers that call HA services in response
+- `beacon_rest_command.yaml` -- the `rest_command` used to complete Beacon chores and read what's left
+
+When `configuration.yaml` has no top-level `rest_command:` key, the script appends `rest_command: !include beacon_rest_command.yaml`. When it has no top-level `intent_script:` key, the same run appends `intent_script: !include_dir_merge_named custom_intents`. If it appends either line, it first makes one timestamped backup of `configuration.yaml`. If a top-level `rest_command:` key or the Beacon rest include is already there, or if a top-level `intent_script:` key is already there, that part of the file is left unchanged and the script prints the lines to merge by hand.
+
+`--dry-run` prints the plan without copying files, editing `configuration.yaml`, or running `ha core check`.
+
+After a real run, merge any lines the script prints, then restart Home Assistant. Reloading Conversation is not enough for a new `rest_command`. Sentence-only changes can reload under **Developer Tools > YAML configuration reloading > Conversation**.
+
+Full upgrade and setup steps are in `docs-site/src/content/docs/features/press-to-talk.mdx`.
 
 ### Prerequisites
 
@@ -304,7 +403,7 @@ The intent handlers reference these entities by default:
 | Entity | Purpose | How to create |
 |--------|---------|---------------|
 | `todo.grocery` | Grocery list | Any HA todo integration (Shopping List, Todoist, etc.) |
-| `todo.chores` | Chore tracking list | Same as above |
+| Beacon chore chart | "What chores are left" and completing a chore. Not `todo.chores`. | Stored in the add-on. Voice uses `GET /beacon-action/chores-left` and `POST /beacon-action/complete-chore`. |
 | `calendar.family` | Family calendar | Google Calendar, CalDAV, or Local Calendar integration |
 | `timer.beacon_voice` | Voice timer | **Settings > Helpers > + Create Helper > Timer**, name it "Beacon Voice" |
 
@@ -318,10 +417,26 @@ The sentence files use HA's [custom sentence syntax](https://www.home-assistant.
 - `{item}` -- captures a text slot
 - Multiple sentence patterns per intent
 
-To add your own phrasings, edit `/config/custom_sentences/en/beacon.yaml`. For example, to add a Spanish translation, create `/config/custom_sentences/es/beacon.yaml` with the same intent names but Spanish sentence patterns.
+To add your own phrasings, edit `custom_sentences/en/beacon.yaml` (or `custom_sentences/de/beacon.yaml`) inside your Home Assistant config folder. For example, to add a Spanish translation, create `custom_sentences/es/beacon.yaml` in the same folder with the same intent names but Spanish sentence patterns.
 
 ### How intent handlers work
 
-Each intent in `custom_intents/beacon.yaml` maps to a Home Assistant service call. For example, `BeaconAddItem` calls `todo.add_item` with the captured `item` and `list_name` slots. Calendar intents use `calendar.get_events` and return a Jinja-templated spoken response summarizing the events.
+Each intent in `custom_intents/beacon.yaml` maps to a Home Assistant service call. `BeaconAddItem` calls `todo.add_item` with the captured `item` and `list_name` slots. `BeaconShowView` fires a `beacon_navigate` event that the Beacon SPA listens for on the Home Assistant websocket.
 
-The `BeaconShowView` intent fires a `beacon_navigate` custom event that the Beacon SPA listens for via the HA WebSocket, allowing voice-driven UI navigation.
+Calendar intents call `calendar.get_events`, the grocery intent calls `todo.get_items`, and the chore intents call Beacon's rest commands. Each of those scripts stores the service reply and ends with `stop` plus that `response_variable`. The spoken text reads `action_response`:
+
+```yaml
+BeaconCalendarToday:
+  action:
+    - service: calendar.get_events
+      target:
+        entity_id: calendar.family
+      response_variable: result
+    - stop: ""
+      response_variable: result
+  speech:
+    text: >-
+      {% set events = action_response['calendar.family']['events'] %}
+```
+
+The service call in `custom_intents/beacon.yaml` still sets that day's start and end. Grocery speech reads `action_response['todo.grocery']['items']`. Chore speech reads `action_response.content`. Home Assistant renders intent speech with the sentence slots and `action_response`.

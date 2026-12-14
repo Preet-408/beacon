@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { format, parseISO, isSameDay, startOfDay } from 'date-fns';
-import { CalendarEvent } from '../types';
+import { CalendarEvent, getFullColor } from '../types';
 import { Chore, FamilyMember } from '../types/family';
 import { TaskChecklist } from './TaskChecklist';
 import { DashboardTodoItem } from '../hooks/useDashboardTasks';
@@ -11,6 +11,7 @@ interface CalendarSidebarProps {
   chores: Chore[];
   completedChoreIds: Set<string>;
   onToggleChore: (choreId: string) => void;
+  guestCheckedChoreIds?: ReadonlySet<string>;
   todoItems: DashboardTodoItem[];
   onToggleTodo?: (uid: string, currentStatus: string) => void;
   members?: FamilyMember[];
@@ -21,6 +22,7 @@ export function CalendarSidebar({
   chores,
   completedChoreIds,
   onToggleChore,
+  guestCheckedChoreIds,
   todoItems,
   onToggleTodo,
   members = [],
@@ -49,7 +51,7 @@ export function CalendarSidebar({
               <li key={event.id} className="cal-sidebar-event">
                 <span
                   className="cal-sidebar-event-dot"
-                  style={{ background: event.color || 'var(--accent)' }}
+                  style={{ background: getFullColor(event.color) }}
                 />
                 <div className="cal-sidebar-event-info">
                   <span className="cal-sidebar-event-title">{event.title}</span>
@@ -90,6 +92,7 @@ export function CalendarSidebar({
             completedIds={completedChoreIds}
             onToggle={onToggleChore}
             members={members}
+            guestCheckedIds={guestCheckedChoreIds}
           />
         ) : (
           <p className="cal-sidebar-empty">{t('calendarSidebar.allClear')}</p>

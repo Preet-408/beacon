@@ -5,19 +5,47 @@
  * Exposes Beacon / Home Assistant features as MCP tools so an LLM agent
  * can control lists, calendars, media players, weather, and chores.
  *
+ * Also serves the Claude Code plugin as MCP resources and prompts.
+ * claude-plugin/ next to this file is the only copy of that markdown
+ * (override with BEACON_PLUGIN_ROOT). Skills are resources
+ * (beacon://skills/<dir>) and slash commands are prompts. A new skill
+ * directory is picked up on the next list call.
+ *
  * Environment variables:
  *   SUPERVISOR_TOKEN  — HA long-lived access token (required)
  *   HA_URL            — HA base URL (default: http://supervisor/core)
  *   DATA_DIR          — Beacon persistent data dir (default: /data)
+ *   MCP_TRANSPORT     — `http` (or `--http`) selects the HTTP transport.
+ *                       stdio is the default and stays a local process.
+ *   MCP_API_KEY       — required for HTTP. At least 32 characters, or the
+ *                       process refuses to listen. Compared in constant time.
+ *   MCP_PORT          — HTTP port (default 3001)
+ *   BEACON_PLUGIN_ROOT — directory that contains skills/ and commands/.
+ *                       Default: claude-plugin/ next to this file.
  */
 
 'use strict';
 
+const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
+// Same local-day rule as src/api/date-keys.ts. That module is TypeScript; this
+// server is CommonJS, so it loads the shared .cjs implementation directly.
+const { addCalendarDays, localDayKey } = require('./src/api/local-day-key.cjs');
+const { choreDayKey, resetTimeFromSettings } = require('./src/api/chore-day.cjs');
+const { applyMealMigration, mergeMealPlan, writeMealPlan } = require('./lib/meal-plan-files.cjs');
+const { migrateFamilyPins, migrateKidDisplayStyles, toPublicMembers } = require('./lib/family-pins.cjs');
+const {
+  CatalogError,
+  getPrompt,
+  listPromptDefinitions,
+  listSkillResources,
+  readSkillResource,
+  resolvePluginRoot,
+} = require('./lib/plugin-catalog.cjs');
 
 // ---------------------------------------------------------------------------
 // Config
@@ -145,6 +173,20 @@ async function resolveCalendarEntityId(calendarName) {
 // ---------------------------------------------------------------------------
 // Chore data helpers (reads/writes JSON files in DATA_DIR)
 // ---------------------------------------------------------------------------
+
+function readChoreResetTime() {
+  try {
+    const raw = fs.readFileSync(path.join(DATA_DIR, 'beacon-settings.json'), 'utf8');
+    return resetTimeFromSettings(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function completionDayKey(completedAt, resetTime, daily) {
+  if (!daily) return localDayKey(completedAt);
+  return choreDayKey(completedAt, null, resetTime);
+}
 
 function loadJson(filename) {
   const fp = path.join(DATA_DIR, filename);
@@ -395,7 +437,7 @@ const TOOLS = [
   },
   {
     name: 'beacon_set_meal_plan',
-    description: 'Write meal plan entries to the Beacon data store. Used by sync scripts to populate meal data from AnyList or other sources.',
+    description: 'Update meals in Beacon\'s meal plan. Default mode is merge: each entry upserts the one slot for its date and meal_type, and an entry with no id still matches on date and meal_type. A null or empty name clears that slot, removing every entry for that date and meal_type. Meals on other dates are left untouched. Set replace to true to replace the whole plan with the entries array, which is the previous replace-all behavior.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -406,12 +448,18 @@ const TOOLS = [
             properties: {
               date: { type: 'string', description: 'YYYY-MM-DD' },
               meal_type: { type: 'string', enum: ['Breakfast', 'Lunch', 'Dinner', 'Snack'] },
-              name: { type: 'string', description: 'Meal name' },
+              name: { type: 'string', description: 'Meal name. Null or an empty string clears the date + meal_type slot.' },
               recipe_id: { type: 'string', description: 'Optional recipe ID' },
+              id: { type: 'string', description: 'Optional entry id. Entries with no id match on date and meal_type.' },
+              notes: { type: 'string', description: 'Optional note' },
             },
-            required: ['date', 'meal_type', 'name'],
+            required: ['date', 'meal_type'],
           },
-          description: 'Array of meal plan entries to store',
+          description: 'Meals to merge into the plan. With replace: true, this array becomes the entire plan.',
+        },
+        replace: {
+          type: 'boolean',
+          description: 'When true, replace the whole plan with entries. When omitted or false, merge by date and meal_type.',
         },
       },
       required: ['entries'],
@@ -606,17 +654,22 @@ async function handleTool(name, args) {
         // Enforce max_completions per period
         if (chore.max_completions) {
           const now = new Date();
+          const resetTime = readChoreResetTime();
+          const daily = chore.frequency === 'daily';
           let periodStart;
-          if (chore.frequency === 'daily') {
-            periodStart = now.toISOString().slice(0, 10);
+          if (daily) {
+            periodStart = choreDayKey(now, null, resetTime);
           } else if (chore.frequency === 'weekly') {
-            const d = new Date(now);
-            d.setDate(d.getDate() - d.getDay());
-            periodStart = d.toISOString().slice(0, 10);
+            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+            periodStart = localDayKey(d);
           }
           if (periodStart) {
             const periodCount = completions.filter(
-              (c) => c.chore_id === chore.id && c.member_id === member.id && c.completed_at.slice(0, 10) >= periodStart
+              (c) =>
+                c.chore_id === chore.id &&
+                c.member_id === member.id &&
+                c.completed_at &&
+                completionDayKey(c.completed_at, resetTime, daily) >= periodStart
             ).length;
             if (periodCount >= chore.max_completions) {
               return {
@@ -758,17 +811,17 @@ async function handleTool(name, args) {
       const members = loadJson('beacon_family_members.json');
       const completions = loadJson('beacon_completions.json');
 
-      // Filter to today's completions
-      const todayStr = new Date().toISOString().slice(0, 10);
+      // Today's completions, on the chore day (reset time, or local midnight).
+      const resetTime = readChoreResetTime();
+      const todayStr = choreDayKey(undefined, null, resetTime);
       const todayCompletions = completions.filter(
-        (c) => c.completed_at && c.completed_at.startsWith(todayStr)
+        (c) => c.completed_at && choreDayKey(c.completed_at, null, resetTime) === todayStr
       );
 
       // Also compute period completions for chores with max_completions
       const now = new Date();
-      const weekStart = new Date(now);
-      weekStart.setDate(now.getDate() - now.getDay());
-      const weekStartStr = weekStart.toISOString().slice(0, 10);
+      const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+      const weekStartStr = localDayKey(weekStart);
 
       const result = chores.map((chore) => {
         const entry = {
@@ -781,9 +834,10 @@ async function handleTool(name, args) {
         };
         // Add period completion counts when max_completions is set
         if (chore.max_completions) {
-          const periodStart = chore.frequency === 'daily' ? todayStr : weekStartStr;
+          const daily = chore.frequency === 'daily';
+          const periodStart = daily ? todayStr : weekStartStr;
           const periodCompletions = completions.filter(
-            (c) => c.chore_id === chore.id && c.completed_at.slice(0, 10) >= periodStart
+            (c) => c.chore_id === chore.id && c.completed_at && completionDayKey(c.completed_at, resetTime, daily) >= periodStart
           );
           entry.period_completions = {};
           for (const memberId of chore.assigned_to) {
@@ -858,21 +912,24 @@ async function handleTool(name, args) {
     }
 
     case 'beacon_list_family_members': {
-      const members = loadJson('beacon_family_members.json');
+      await migrateFamilyPins(DATA_DIR);
+      await migrateKidDisplayStyles(DATA_DIR);
+      const members = toPublicMembers(loadJson('beacon_family_members.json'));
       return { members };
     }
 
     case 'beacon_get_meal_plan': {
-      const allEntries = loadJson('beacon_meal_plans.json');
-      const targetDate = args.date || new Date().toISOString().slice(0, 10);
+      const migrated = applyMealMigration(DATA_DIR);
+      const allEntries = migrated.planMalformed ? [] : migrated.plan;
+      // Stored meals are local YYYY-MM-DD keys. UTC's date is already tomorrow
+      // at 18:00 in America/Phoenix and at 23:30 in America/New_York.
+      const targetDate = args.date ? localDayKey(args.date) : localDayKey();
       const days = args.days || 1;
 
-      // Build date range
       const dates = new Set();
       for (let i = 0; i < days; i++) {
-        const d = new Date(targetDate);
-        d.setDate(d.getDate() + i);
-        dates.add(d.toISOString().slice(0, 10));
+        const key = addCalendarDays(targetDate, i);
+        if (key) dates.add(key);
       }
 
       const filtered = allEntries.filter((e) => dates.has(e.date));
@@ -884,9 +941,21 @@ async function handleTool(name, args) {
       if (!Array.isArray(newEntries)) {
         return { success: false, error: 'entries must be an array' };
       }
-      // Replace all entries — caller is responsible for sending the full set
-      saveJson('beacon_meal_plans.json', newEntries);
-      return { success: true, count: newEntries.length };
+      const migrated = applyMealMigration(DATA_DIR);
+      if (args.replace === true) {
+        // Previous replace-all behavior. The first rewrite is backed up.
+        writeMealPlan(DATA_DIR, newEntries);
+        return { success: true, count: newEntries.length };
+      }
+      if (migrated.planMalformed) {
+        return {
+          success: false,
+          error: 'beacon_meal_plans.json is not a JSON array and was left unchanged',
+        };
+      }
+      const merged = mergeMealPlan(migrated.plan, newEntries);
+      writeMealPlan(DATA_DIR, merged);
+      return { success: true, count: merged.length };
     }
 
     default:
@@ -906,6 +975,14 @@ function makeError(id, code, message) {
   return { jsonrpc: '2.0', id, error: { code, message } };
 }
 
+function pluginRoot() {
+  return resolvePluginRoot(__dirname, process.env.BEACON_PLUGIN_ROOT);
+}
+
+function catalogError(err) {
+  return err instanceof CatalogError || err?.name === 'CatalogError';
+}
+
 async function handleMessage(msg) {
   const { id, method, params } = msg;
 
@@ -913,7 +990,7 @@ async function handleMessage(msg) {
     case 'initialize':
       return makeResponse(id, {
         protocolVersion: '2024-11-05',
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {}, prompts: {} },
         serverInfo: MCP_SERVER_INFO,
       });
 
@@ -923,6 +1000,32 @@ async function handleMessage(msg) {
 
     case 'tools/list':
       return makeResponse(id, { tools: TOOLS });
+
+    case 'resources/list':
+      return makeResponse(id, { resources: listSkillResources(pluginRoot()) });
+
+    case 'resources/read': {
+      try {
+        const content = readSkillResource(pluginRoot(), params?.uri);
+        return makeResponse(id, { contents: [content] });
+      } catch (err) {
+        if (catalogError(err)) return makeError(id, -32602, err.message);
+        throw err;
+      }
+    }
+
+    case 'prompts/list':
+      return makeResponse(id, { prompts: listPromptDefinitions(pluginRoot()) });
+
+    case 'prompts/get': {
+      try {
+        const result = getPrompt(pluginRoot(), params?.name, params?.arguments);
+        return makeResponse(id, result);
+      } catch (err) {
+        if (catalogError(err)) return makeError(id, -32602, err.message);
+        throw err;
+      }
+    }
 
     case 'tools/call': {
       const toolName = params?.name;
@@ -964,36 +1067,53 @@ async function handleMessage(msg) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Transport selection: --http or MCP_TRANSPORT=http → Streamable HTTP
-//                      otherwise → stdio (default)
-// ---------------------------------------------------------------------------
+const MIN_MCP_API_KEY_LENGTH = 32;
+// sysexits EX_CONFIG. run.sh does not restart the process on this status.
+const MCP_CONFIG_EXIT = 78;
 
-const USE_HTTP = process.argv.includes('--http') || process.env.MCP_TRANSPORT === 'http';
-const MCP_PORT = parseInt(process.env.MCP_PORT || '3001', 10);
-const MCP_API_KEY = process.env.MCP_API_KEY || '';
+function mcpApiKeyConfigured(key) {
+  return typeof key === 'string' && key.length >= MIN_MCP_API_KEY_LENGTH;
+}
 
-if (USE_HTTP) {
-  // ─── Streamable HTTP transport ───────────────────────────────────────────
-  //
-  // POST /mcp   — JSON-RPC request → JSON-RPC response
-  // GET  /mcp   — SSE stream (kept for backwards compat with older clients)
-  // GET  /health — simple health check
-  //
-  // Auth: Bearer token or X-API-Key header (if MCP_API_KEY is set)
+/** SHA-256 both sides so timingSafeEqual never bails out on length. */
+function apiKeyMatches(presented, expected) {
+  const left = crypto.createHash('sha256').update(String(presented), 'utf8').digest();
+  const right = crypto.createHash('sha256').update(String(expected), 'utf8').digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+function presentedCredentials(req) {
+  const header = String(req.headers?.authorization || '');
+  const bearer = /^Bearer\s+(\S+)\s*$/i.exec(header);
+  const raw = req.headers?.['x-api-key'];
+  const apiKey = Array.isArray(raw) ? String(raw[0] || '') : (typeof raw === 'string' ? raw : '');
+  return {
+    bearer: bearer ? bearer[1] : '',
+    apiKey,
+  };
+}
+
+/** Both headers are compared even when the first one matches. */
+function requestAuthorized(req, expectedKey) {
+  const presented = presentedCredentials(req);
+  const bearerOk = apiKeyMatches(presented.bearer, expectedKey);
+  const headerOk = apiKeyMatches(presented.apiKey, expectedKey);
+  return bearerOk || headerOk;
+}
+
+/**
+ * HTTP transport. Returns null, and does not listen, unless apiKey is at
+ * least 32 characters. Every request, including /health and CORS preflight,
+ * requires that key as Authorization: Bearer or X-API-Key.
+ */
+function createMcpHttpServer(options = {}) {
+  const apiKey = Object.prototype.hasOwnProperty.call(options, 'apiKey')
+    ? options.apiKey
+    : (process.env.MCP_API_KEY || '');
+  if (!mcpApiKeyConfigured(apiKey)) return null;
 
   /** Per-session SSE connections keyed by session ID */
   const sseClients = new Map();
-
-  function checkAuth(req, res) {
-    if (!MCP_API_KEY) return true;
-    const auth = req.headers['authorization'] || '';
-    const apiKey = req.headers['x-api-key'] || '';
-    if (auth === `Bearer ${MCP_API_KEY}` || apiKey === MCP_API_KEY) return true;
-    res.writeHead(401, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Unauthorized' }));
-    return false;
-  }
 
   function collectBody(req) {
     return new Promise((resolve, reject) => {
@@ -1009,8 +1129,16 @@ if (USE_HTTP) {
     });
   }
 
-  const mcpHttpServer = http.createServer(async (req, res) => {
-    // CORS headers for browser-based clients
+  return http.createServer(async (req, res) => {
+    if (!requestAuthorized(req, apiKey)) {
+      res.writeHead(401, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+      return;
+    }
+
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
@@ -1021,18 +1149,15 @@ if (USE_HTTP) {
       return;
     }
 
-    // Health check
-    if (req.url === '/health' && req.method === 'GET') {
+    const pathOnly = (req.url || '').split('?')[0];
+
+    if (pathOnly === '/health' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ status: 'ok', server: MCP_SERVER_INFO }));
       return;
     }
 
-    // MCP endpoint
-    if (req.url === '/mcp' || req.url === '/v1/mcp') {
-      if (!checkAuth(req, res)) return;
-
-      // GET → SSE stream (for clients that need server-sent events)
+    if (pathOnly === '/mcp' || pathOnly === '/v1/mcp') {
       if (req.method === 'GET') {
         const sessionId = Math.random().toString(36).slice(2);
         res.writeHead(200, {
@@ -1047,7 +1172,6 @@ if (USE_HTTP) {
         return;
       }
 
-      // POST → JSON-RPC request/response
       if (req.method === 'POST') {
         try {
           const body = await collectBody(req);
@@ -1058,7 +1182,6 @@ if (USE_HTTP) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify(response));
           } else {
-            // Notification — no response body
             res.writeHead(202);
             res.end();
           }
@@ -1070,68 +1193,100 @@ if (USE_HTTP) {
       }
     }
 
-    // 404
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Not found' }));
   });
-
-  mcpHttpServer.listen(MCP_PORT, () => {
-    log(`Beacon MCP server (HTTP) listening on port ${MCP_PORT}`);
-    log(`Endpoints: POST /mcp, GET /mcp (SSE), GET /health`);
-    log(`HA URL: ${HA_URL}`);
-    log(`Token: ${SUPERVISOR_TOKEN ? 'configured' : 'NOT configured'}`);
-    log(`API Key: ${MCP_API_KEY ? 'required' : 'none (open)'}`);
-  });
-
-} else {
-  // ─── stdio transport (default) ───────────────────────────────────────────
-
-  function send(obj) {
-    const json = JSON.stringify(obj);
-    process.stdout.write(json + '\n');
-  }
-
-  const rl = readline.createInterface({ input: process.stdin, terminal: false });
-
-  let buffer = '';
-
-  rl.on('line', async (line) => {
-    buffer += line;
-
-    // Try to parse — MCP messages are one JSON object per line
-    let msg;
-    try {
-      msg = JSON.parse(buffer);
-      buffer = '';
-    } catch {
-      // Incomplete JSON — accumulate more lines
-      return;
-    }
-
-    try {
-      const response = await handleMessage(msg);
-      if (response) {
-        send(response);
-      }
-    } catch (err) {
-      log('Unhandled error:', err.message);
-      if (msg.id != null) {
-        send(makeError(msg.id, -32603, `Internal error: ${err.message}`));
-      }
-    }
-  });
-
-  rl.on('close', () => {
-    log('stdin closed, shutting down');
-    process.exit(0);
-  });
-
-  log('Beacon MCP server (stdio) started');
-  log(`HA URL: ${HA_URL}`);
-  log(`Token: ${SUPERVISOR_TOKEN ? 'configured' : 'NOT configured'}`);
 }
 
-// Prevent unhandled rejections from crashing the server
-process.on('unhandledRejection', (err) => {
-  log('Unhandled rejection:', err?.message || err);
-});
+module.exports = {
+  handleTool,
+  handleMessage,
+  createMcpHttpServer,
+  mcpApiKeyConfigured,
+  apiKeyMatches,
+  MIN_MCP_API_KEY_LENGTH,
+  MCP_CONFIG_EXIT,
+};
+
+// Tests require this file. Only the CLI process should listen on stdio or HTTP.
+function startMcpServer() {
+  if (require.main !== module) return;
+
+  // ---------------------------------------------------------------------------
+  // Transport selection: --http or MCP_TRANSPORT=http → Streamable HTTP
+  //                      otherwise → stdio (default, local process, no API key)
+  // ---------------------------------------------------------------------------
+
+  const USE_HTTP = process.argv.includes('--http') || process.env.MCP_TRANSPORT === 'http';
+
+  if (USE_HTTP) {
+    const MCP_PORT = parseInt(process.env.MCP_PORT || '3001', 10);
+    const mcpHttpServer = createMcpHttpServer();
+    if (!mcpHttpServer) {
+      log(`ERROR: HTTP transport requires MCP_API_KEY of at least ${MIN_MCP_API_KEY_LENGTH} characters. Refusing to listen.`);
+      process.exit(MCP_CONFIG_EXIT);
+    }
+
+    mcpHttpServer.listen(MCP_PORT, () => {
+      log(`Beacon MCP server (HTTP) listening on port ${MCP_PORT}`);
+      log('Endpoints: POST /mcp, GET /mcp (SSE), GET /health');
+      log(`HA URL: ${HA_URL}`);
+      log(`Token: ${SUPERVISOR_TOKEN ? 'configured' : 'NOT configured'}`);
+      log('API key: required');
+    });
+
+  } else {
+    // ─── stdio transport (default) ───────────────────────────────────────────
+
+    function send(obj) {
+      const json = JSON.stringify(obj);
+      process.stdout.write(json + '\n');
+    }
+
+    const rl = readline.createInterface({ input: process.stdin, terminal: false });
+
+    let buffer = '';
+
+    rl.on('line', async (line) => {
+      buffer += line;
+
+      // Try to parse — MCP messages are one JSON object per line
+      let msg;
+      try {
+        msg = JSON.parse(buffer);
+        buffer = '';
+      } catch {
+        // Incomplete JSON — accumulate more lines
+        return;
+      }
+
+      try {
+        const response = await handleMessage(msg);
+        if (response) {
+          send(response);
+        }
+      } catch (err) {
+        log('Unhandled error:', err.message);
+        if (msg.id != null) {
+          send(makeError(msg.id, -32603, `Internal error: ${err.message}`));
+        }
+      }
+    });
+
+    rl.on('close', () => {
+      log('stdin closed, shutting down');
+      process.exit(0);
+    });
+
+    log('Beacon MCP server (stdio) started');
+    log(`HA URL: ${HA_URL}`);
+    log(`Token: ${SUPERVISOR_TOKEN ? 'configured' : 'NOT configured'}`);
+  }
+
+  // Prevent unhandled rejections from crashing the server
+  process.on('unhandledRejection', (err) => {
+    log('Unhandled rejection:', err?.message || err);
+  });
+}
+
+startMcpServer();

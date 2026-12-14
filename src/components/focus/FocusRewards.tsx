@@ -24,16 +24,14 @@ export function FocusRewards({ rewards, pending, balance, memberId, onAsk }: Foc
             <li key={r.id}>
               <button
                 type="button"
-                className="focus-check-row"
+                className="focus-pill"
                 disabled={!can}
                 style={can ? undefined : { opacity: 0.55 }}
                 onClick={() => onAsk(r)}
               >
-                <span className="focus-check-label">
-                  <span className="focus-check-icon">{r.icon ?? '🎁'}</span>
-                  {r.name}
-                </span>
-                <span className="focus-check-value">
+                <span className="focus-pill-icon" aria-hidden="true">{r.icon ?? '🎁'}</span>
+                <span className="focus-pill-label">{r.name}</span>
+                <span className="focus-pill-reward">
                   {asked ? 'Asked ✓' : `${r.cost} ${STAR_CURRENCY}`}
                 </span>
               </button>

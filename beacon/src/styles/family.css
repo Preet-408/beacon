@@ -36,7 +36,7 @@
 }
 
 .slide-panel-title {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 1.3rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -344,7 +344,7 @@
 }
 
 .chores-group-name {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-weight: 600;
   font-size: 1rem;
   color: var(--text-primary);
@@ -453,8 +453,16 @@
   font-size: 0.9rem;
   color: var(--text-primary);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
+  min-width: 0;
+}
+
+.chore-card-title {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 .chore-card-name--done {
@@ -463,7 +471,17 @@
 }
 
 .chore-card-icon {
+  flex-shrink: 0;
   font-size: 1rem;
+  line-height: 1.25;
+}
+
+.chore-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
 }
 
 .chore-card-value {
@@ -476,6 +494,7 @@
   display: flex;
   gap: 2px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .chore-card-action-btn {
@@ -633,7 +652,7 @@
 }
 
 .chores-add-title {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 1rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -792,7 +811,7 @@
 }
 
 .lb-earnings {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--color-green-full);
@@ -838,6 +857,15 @@
 /* Adjust slide panel position for sidebar-right layout (avoid overlap with sidebar) */
 .beacon--sidebar-right .slide-panel {
   right: var(--sidebar-width);
+}
+
+/* Closed, the panel is only translated by its own width, so with the rail on
+   the right its first 64px covered the whole rail (z-index 90 vs 15). Push it
+   past the rail too. Phones use the bottom-sheet rules instead. */
+@media (min-width: 769px) {
+  .beacon--sidebar-right .slide-panel:not(.slide-panel--open) {
+    transform: translateX(calc(100% + var(--sidebar-width)));
+  }
 }
 
 /* --- Responsive: Tablet < 768px --- */
@@ -939,7 +967,7 @@
 }
 
 .chores-view-title {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 1.5rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -959,7 +987,7 @@
 }
 
 .chores-section-title {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -1018,7 +1046,9 @@
 
 .chores-family-grid {
   display: grid;
-  grid-template-columns: repeat(var(--member-count, 1), minmax(200px, 1fr));
+  /* 270px keeps a multi-word title beside the avatar and checkbox.
+     Narrower columns wrap the name one word per line. */
+  grid-template-columns: repeat(var(--member-count, 1), minmax(270px, 1fr));
   gap: 20px;
   flex: 1;
   min-height: 0;
@@ -1073,12 +1103,24 @@
 
   .chores-family-grid {
     grid-template-columns: 1fr;
+    grid-auto-rows: max-content;
+    align-items: start;
     overflow-x: visible;
     overflow-y: auto;
   }
 
+  /* Stacked columns size to their cards. A fixed min-height plus a
+     shrinking, scrolling list collapses the cards to a sliver. */
   .chores-member-col {
-    min-height: 200px;
+    height: auto;
+    min-height: auto;
+    align-self: start;
+  }
+
+  .chores-member-col-list {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
   }
 }
 

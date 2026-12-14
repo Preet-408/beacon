@@ -2,7 +2,7 @@
 
 A visual walkthrough of Beacon — your family's daily signal. This guide shows you what to expect after installation, with annotated screenshots of every major view at both desktop and mobile sizes.
 
-> **Looking for installation instructions?** See the [README](../README.md) for quick-start steps, or the [full Getting Started guide](https://beacon-family-docs.netlify.app/docs/getting-started/) on the docs site for detailed setup (Google Calendar, Docker, development, tablet mounting, and more).
+> **Looking for installation instructions?** See the [README](../README.md) for quick-start steps, or the [full Getting Started guide](https://beaconfamily.app/docs/getting-started/) on the docs site for detailed setup (Google Calendar, Docker, development, tablet mounting, and more).
 
 ---
 
@@ -29,7 +29,7 @@ The dashboard is your family's home screen. At a glance you see:
 - **Large clock and date** -- always visible, great for wall-mounted displays
 - **Personalized greeting** -- "Good morning/afternoon/evening, {Family Name}"
 - **Today's events** -- pulled from all connected Home Assistant calendar entities
-- **Meal plan bar** -- today's dinner from AnyList or a local meal plan calendar
+- **Meal plan bar** -- today's meals from Beacon's meal planner. An optional read-only Mealie sync can show Mealie meals here too; the Mealie token stays on the Beacon server. See the [Meals docs](https://beaconfamily.app/docs/features/meals/#mealie).
 - **Weather chip** -- current temperature and conditions (tap to open the full weather view)
 - **Task summary** -- outstanding tasks from your HA todo lists
 - **Chores panel** -- each family member's assigned chores for the day
@@ -188,7 +188,7 @@ The settings view is where you configure Beacon's behavior, appearance, and inte
 - **Calendar Sources** -- manage which HA calendar entities appear in Beacon.
 - **List Providers** -- configure AnyList, HA Shopping List, or local list storage.
 - **Weather Entity** -- set which `weather.*` entity powers the Weather view.
-- **Display** -- screen saver timeout, photo slideshow interval, auto-refresh settings.
+- **Display** -- screen saver timeout, screen saver mode, photo slideshow interval, auto-refresh settings.
 
 ### Desktop
 
@@ -197,6 +197,16 @@ The settings view is where you configure Beacon's behavior, appearance, and inte
 ### Mobile
 
 ![Settings — mobile](images/settings-mobile.png)
+
+---
+
+## Screen Saver
+
+After idle time, Beacon dims the display and then shows a screen saver. **Screen Saver After** (`screenSaverTimeout`) defaults to **5 minutes**. That value is how long Beacon waits before the screensaver itself. It is not doubled, and it is separate from **Dim After** (`dimTimeout`, also 5 minutes by default).
+
+**Settings → Display → Screen Saver Mode** chooses what the screensaver shows. The default is **Clock**, the moving clock Beacon has always used. **Photo slideshow** and **Photo slideshow with clock** reuse the Photos source, interval, and transition (`photoDirectory`, `photoInterval`, `photoTransition`). The clock overlay still jumps to a new position every 30 seconds. A touch, click, or key returns to the view that was open. If no photos load, or the photo source errors, the screensaver shows the clock.
+
+The Home Assistant add-on seeds the timeout with `screen_saver_timeout` (default 5) and the mode with `screen_saver_mode` (default `clock`).
 
 ---
 
@@ -254,7 +264,12 @@ To change themes:
 
 ## Next Steps
 
+- **[Android app](https://beaconfamily.app/docs/getting-started/android/)** -- sideload the signed APK, verify the checksum, and point it at Home Assistant
 - **[README](../README.md)** -- installation, features overview, and project info
 - **[Changelog](../CHANGELOG.md)** -- release history
 - **[Contributing](../CONTRIBUTING.md)** -- how to contribute to Beacon
-- **[Docs Site](https://beacon-family-docs.netlify.app/)** -- full documentation with detailed guides for every feature
+- **[Docs Site](https://beaconfamily.app/)** -- full documentation with detailed guides for every feature
+- **[Discussions Q&A](https://github.com/asachs01/beacon/discussions/categories/q-a)** -- questions and setup help
+- **[Discussions Ideas](https://github.com/asachs01/beacon/discussions/categories/ideas)** -- feature ideas
+- **[Show your setup](https://github.com/asachs01/beacon/discussions/categories/show-your-setup)** -- share your setup
+- **[GitHub issues](https://github.com/asachs01/beacon/issues)** -- bug reports

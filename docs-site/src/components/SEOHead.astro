@@ -1,4 +1,7 @@
 ---
+import { absoluteUrl } from "../../site.config.mjs";
+import { markdownPathForPathname } from "../lib/markdown-paths.mjs";
+
 interface Props {
   title: string;
   description: string;
@@ -6,35 +9,42 @@ interface Props {
   ogImage?: string;
   ogType?: string;
   twitterCard?: string;
+  /** Adds <meta name="robots" content="noindex"> (used by the 404 page). */
+  noindex?: boolean;
 }
 
 const {
   title,
   description,
-  canonicalURL = Astro.url.href,
-  ogImage = '/og-image.png',
-  ogType = 'website',
-  twitterCard = 'summary_large_image'
+  canonicalURL = absoluteUrl(Astro.url.pathname),
+  ogImage = "/og-image.png",
+  ogType = "website",
+  twitterCard = "summary_large_image",
+  noindex = false,
 } = Astro.props;
 
-const siteName = 'Beacon Docs';
+const siteName = "Beacon Docs";
 const fullTitle = `${title} | ${siteName}`;
 
-const ogImageURL = ogImage.startsWith('http')
-  ? ogImage
-  : new URL(ogImage, Astro.site || Astro.url.origin).href;
+const ogImageURL = /^https?:\/\//i.test(ogImage) ? ogImage : absoluteUrl(ogImage);
+const markdownPath = noindex ? null : markdownPathForPathname(Astro.url.pathname);
+const markdownURL = markdownPath ? absoluteUrl(markdownPath) : null;
 ---
 
 <title>{fullTitle}</title>
 <meta name="title" content={fullTitle} />
 <meta name="description" content={description} />
 <link rel="canonical" href={canonicalURL} />
+{markdownURL && <link rel="alternate" type="text/markdown" href={markdownURL} />}
+{noindex && <meta name="robots" content="noindex" />}
 
 <meta property="og:type" content={ogType} />
 <meta property="og:url" content={canonicalURL} />
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={ogImageURL} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
 <meta property="og:site_name" content={siteName} />
 
 <meta name="twitter:card" content={twitterCard} />

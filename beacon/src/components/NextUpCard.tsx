@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { CalendarEvent } from '../types';
+import { CalendarEvent, getFullColor } from '../types';
 import { FamilyMember } from '../types/family';
+import {
+  findMemberForCalendar,
+  matchPersonColorRule,
+  resolveEventColor,
+} from '../utils/calendar-colors';
+import { deduplicateEvents } from '../utils/event-dedupe';
 
 interface NextUpCardProps {
   events: CalendarEvent[];
@@ -17,17 +23,32 @@ export function NextUpCard({ events, members, timeFormat }: NextUpCardProps) {
     return () => clearInterval(t);
   }, []);
 
-  const upcoming = events
+  const deduped = deduplicateEvents(events, { members });
+  const upcoming = deduped
     .filter((e) => !e.allDay && new Date(e.end).getTime() > now)
     .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
   if (upcoming.length === 0) return null;
 
   const first = upcoming[0];
-  const sameStart = upcoming.filter((e) => e.start === first.start);
-  const who = (e: CalendarEvent) =>
-    members.find(
-      (m) => m.calendar_entity === e.calendarId || m.additional_calendar_entities?.includes(e.calendarId)
-    )?.name;
+  const firstStartMs = new Date(first.start).getTime();
+  const sameStart = upcoming.filter((e) => new Date(e.start).getTime() === firstStartMs);
+
+  const who = (e: CalendarEvent) => {
+    const calIds = e.sourceCalendarIds?.length ? e.sourceCalendarIds : [e.calendarId];
+    const linked = findMemberForCalendar(calIds, members);
+    if (linked) return linked.name;
+    return (
+      matchPersonColorRule(e.calendarId)?.canonicalName ??
+      matchPersonColorRule(e.calendarName)?.canonicalName ??
+      matchPersonColorRule(e.title)?.canonicalName
+    );
+  };
+
+  const eventAccent = (e: CalendarEvent) =>
+    getFullColor(resolveEventColor(e, { members }));
+
+  const accents = sameStart.map(eventAccent);
+  const sharedAccent = accents.every((c) => c === accents[0]) ? accents[0] : undefined;
 
   const start = new Date(first.start);
   const inProgress = start.getTime() <= now;
@@ -39,14 +60,30 @@ export function NextUpCard({ events, members, timeFormat }: NextUpCardProps) {
       : format(start, timeFormat === '24h' ? 'HH:mm' : 'h:mm a');
 
   return (
-    <div className="next-up-card">
+    <div
+      className="next-up-card"
+      style={sharedAccent ? { borderLeft: `4px solid ${sharedAccent}` } : undefined}
+    >
       <div className="next-up-label">Next up · {when}</div>
-      {sameStart.map((e) => (
-        <div key={e.id} className="next-up-title">
-          {e.title}
-          {who(e) && <span className="next-up-who"> — {who(e)}</span>}
-        </div>
-      ))}
+      {sameStart.map((e, idx) => {
+        const accent = accents[idx];
+        const person = who(e);
+        return (
+          <div key={e.id} className="next-up-title">
+            <span
+              className="next-up-dot"
+              style={{ backgroundColor: accent }}
+              aria-hidden="true"
+            />
+            <span>{e.title}</span>
+            {person && (
+              <span className="next-up-who" style={{ color: accent }}>
+                {' '}— {person}
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
