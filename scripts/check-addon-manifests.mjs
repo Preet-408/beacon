@@ -46,8 +46,10 @@ if (manifest.file !== 'beacon/config.yaml') {
 }
 
 const errors = [];
-if (!/^image:\s*ghcr\.io\/asachs01\/beacon\s*$/m.test(manifest.text)) {
-  errors.push('beacon/config.yaml must set image: ghcr.io/asachs01/beacon');
+// Preet-408 fork: HA builds the add-on locally from beacon/, so no image (or the fork's own image).
+// Never point at upstream's image, or HA would install upstream code instead of the fork.
+if (/^image:\s*ghcr\.io\/asachs01\//m.test(manifest.text)) {
+  errors.push('beacon/config.yaml must not use the upstream image ghcr.io/asachs01/beacon');
 }
 if (!/^init:\s*false\s*$/m.test(manifest.text)) {
   errors.push('beacon/config.yaml must set init: false');
