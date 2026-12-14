@@ -1,16 +1,42 @@
 ---
 title: "Calendar"
-description: "Complete guide to Beacon's week calendar view — creating, editing, deleting, and rescheduling events, recurring events, multi-day events, and filtering."
+description: "Complete guide to Beacon's week and month calendar views — creating, editing, deleting, and rescheduling events, recurring events, multi-day events, and filtering."
 order: 2
 ---
 
 # Calendar
 
-The calendar is Beacon's core feature. It displays a full week view with support for timed events, all-day events, multi-day events, recurring events, drag-to-reschedule, and per-calendar filtering.
+The calendar is Beacon's core feature. It displays either a full week view or a standard month view, with support for timed events, all-day events, multi-day events, recurring events, drag-to-reschedule (week view), and per-calendar filtering.
+
+Use the **Week / Month** switcher in the calendar header to change the layout. Beacon remembers that choice until you leave the app. To make Month the layout you see every time you open the calendar, go to **Settings → Calendar** and set **Default Calendar View** to Month. The week-start preference (**Settings → General → Week Starts On**) applies to both layouts.
+
+![Settings, Calendar section, with Default Calendar View](/docs/images/screenshots/settings-calendar.png)
+
+---
+
+## Month view
+
+![Month view on a wall tablet (June 2026, demo data)](/docs/images/screenshots/calendar-month.png)
+
+Month view is a 6-row by 7-column grid for the month on screen:
+
+- The grid always includes leading and trailing days from the adjacent months. Those days are dimmed.
+- Today is highlighted.
+- Each day shows event chips colored the same way as the week view (pastel fill, full-color stripe, one color per calendar or family member).
+- A day with more events than fit shows **+N more**. Tap it, or the day number, to open that day and see every event. Tap an event to edit it, or **Add event** to create one.
+- **Previous**, **Today**, and **Next** move by month.
+
+Events are loaded for the whole visible grid, including the dimmed days from the neighboring months, and reuse the same cache as the week and dashboard views. While that range is still loading, the calendar shows "Loading events..." instead of an empty month.
+
+On a portrait tablet (768px wide) the month grid stays seven columns and shows fewer chips per day:
+
+![Month view on a portrait tablet (demo data)](/docs/images/screenshots/calendar-month-portrait.png)
 
 ---
 
 ## Week view overview
+
+![Week view on a wall tablet (demo data)](/docs/images/screenshots/calendar-week.png)
 
 The calendar view shows 7 days starting from Sunday of the current week. The layout consists of:
 
@@ -26,7 +52,7 @@ Events are color-coded by calendar. Each calendar is assigned a color from a 12-
 
 ## Creating events
 
-There are three ways to create a new event:
+There are three ways to create a new event. These are hidden while [guest mode](/docs/features/guest-mode/) is on.
 
 ### Method 1: Tap the + button
 
@@ -57,6 +83,10 @@ There are three ways to create a new event:
 | **Repeat until** | End date for recurring events (shown only if repeating) | 3 months from today |
 | **Description** | Optional text description | Empty |
 
+### Method 3: Magic Import
+
+Paste a school email, a text, or a list, or add a photo or PDF, with **Import** in the calendar header (next to the clock). Review the draft events, then approve them. Pasted text is processed by your Home Assistant conversation agent, or a local parser. Photos and scanned PDFs are processed by your Home Assistant AI Task entity. See [Magic Import](/docs/features/magic-import/).
+
 ---
 
 ## Editing events
@@ -66,7 +96,7 @@ There are three ways to create a new event:
 3. Modify any fields you want to change
 4. Click **Save**
 
-> **Note**: Editing modifies the event on the underlying calendar (e.g., your Google Calendar). Changes sync back to any other devices connected to that calendar.
+> **Note**: Editing modifies the event on the underlying calendar (e.g., your Google Calendar). Changes sync back to any other devices connected to that calendar. Guests can view events but cannot open the editor.
 
 ---
 
@@ -77,6 +107,8 @@ There are three ways to create a new event:
 3. The event is removed immediately
 
 There is no confirmation dialog — deletion is immediate. If you delete an event by mistake, you will need to recreate it or restore it from your calendar provider (e.g., Google Calendar's trash).
+
+Creating, editing, and deleting events are all blocked while [guest mode](/docs/features/guest-mode/) is on. The Delete button, the quick-add Event action, and **Open / edit** are hidden, empty days and hour cells do not start a new event, and events cannot be dragged.
 
 ---
 
@@ -192,12 +224,22 @@ Event blocks use a **pastel** version of the calendar color as the background an
 
 Above the week view, filter pills are displayed for each calendar. Each pill shows a colored dot and the calendar name.
 
-- **Click a pill** to hide that calendar's events from the view
-- **Click again** to show them
-- Hidden calendars show a gray dot instead of their assigned color
-- The filter state is local to the current session (it resets on page reload)
+- **Tap a pill** to hide that calendar's events from the calendar view. The pill stays, with a gray dot and a muted label.
+- **Tap it again** to show them.
+- Beacon remembers your choice after a reload or when you switch screens.
+- The pills only filter the calendar view. The dashboard still shows every calendar you haven't turned off in Settings.
+
+To remove a calendar everywhere, including its pill, turn it off under **Settings → Calendar → Connected Calendars**. Turn it back on there to bring the pill back.
+
+:::note[Upgrading from an earlier version]
+Before Beacon [1.54.9](https://github.com/asachs01/beacon/releases/tag/v1.54.9) ([#184](https://github.com/asachs01/beacon/issues/184)), tapping a pill turned the calendar off in Settings, so its pill disappeared. After you update, every calendar that was turned off in Settings comes back as a gray pill, and one tap shows it again. To keep a calendar hidden everywhere, turn it off again under **Settings → Calendar → Connected Calendars**. This happens only once, on the first load after the update.
+:::
 
 This is useful when you have many calendars and want to focus on a specific family member's schedule.
+
+Each calendar also has a **Hide from guests** toggle. It starts off. While [guest mode](/docs/features/guest-mode/) is on, a hidden calendar is left off every calendar view and card, and it comes back when guest mode ends. That is separate from the filter pills above, and it does not permanently hide the calendar for the family.
+
+Guests can still view the calendars that are not hidden. They cannot create, edit, or delete events.
 
 ---
 
@@ -205,7 +247,7 @@ This is useful when you have many calendars and want to focus on a specific fami
 
 ### Google Calendar
 
-Events are fetched through Home Assistant's Google Calendar integration using the WebSocket API. Beacon calls `calendars/list` to discover calendars and `calendars/list_events` to fetch events for each calendar within the current week's date range.
+Events are fetched through Home Assistant's Google Calendar integration using the WebSocket API. Beacon calls `calendars/list` to discover calendars and `calendars/list_events` to fetch events for each calendar. Week view loads the visible week (with a one-day pad). Month view loads the full 6-week grid, including days from the previous and next month.
 
 - Events refresh automatically every 5 minutes
 - Creating, editing, or deleting an event triggers an immediate refresh
@@ -236,7 +278,7 @@ Set up the CalDAV integration in Home Assistant and Beacon will discover those c
 
 ### Events are missing or stale
 
-1. Events are fetched for the current week only (Sunday to Saturday)
+1. Week view fetches the visible week. Month view fetches the visible 6-week grid, which includes a few days of the neighboring months. Days outside that window are not loaded until you navigate to them.
 2. The auto-refresh interval is 5 minutes — wait or reload the page
 3. Check that the calendar entity has events in Home Assistant: go to **Developer Tools > Services**, call `calendar.list_events` on the entity with a date range, and verify events are returned
 

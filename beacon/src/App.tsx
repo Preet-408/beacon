@@ -2,65 +2,186 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { startOfWeek, startOfDay, addDays, format } from 'date-fns';
 import { useHomeAssistant } from './hooks/useHomeAssistant';
 import { useCalendarEvents, CalendarNotSupportedError } from './hooks/useCalendarEvents';
+import { useEnsureEventRange } from './hooks/useEnsureEventRange';
+import { rangesForView } from './utils/event-fetch-range';
 import { useFamily } from './hooks/useFamily';
 import { useWeather } from './hooks/useWeather';
 import { useChores } from './hooks/useChores';
+import { useChorePrivileges } from './hooks/useChorePrivileges';
 import { Clock } from './components/Clock';
 import { WeekCalendar } from './components/WeekCalendar';
+import { MonthCalendar } from './components/MonthCalendar';
 import { DashboardView } from './components/DashboardView';
 import { EventModal, EventFormData } from './components/EventModal';
 import { FamilyFilter } from './components/FamilyFilter';
+import { IntercomCall } from './components/IntercomCall';
 import { SettingsView } from './components/SettingsView';
-import { useSettings } from './hooks/useSettings';
+import { readStoredCalendarLayout, useSettings } from './hooks/useSettings';
+import { hiddenCalendarIdsForView, useCalendarViewFilter } from './hooks/useCalendarViewFilter';
+import { useAppliedFonts } from './hooks/useAppliedFonts';
 import { ChoresView } from './components/ChoresView';
 import { Leaderboard } from './components/Leaderboard';
 import { Sidebar, SidebarView } from './components/Sidebar';
 import { MusicView } from './components/MusicView';
 import { PhotoFrame } from './components/PhotoFrame';
-import { NowPlayingBar } from './components/NowPlayingBar';
+import { PersistentNowPlaying } from './components/NowPlayingBar';
+import { musicFeatureEnabled } from './display/now-playing';
 import { useMusic } from './hooks/useMusic';
 import { useNotifications } from './hooks/useNotifications';
 import { ScreenSaver } from './components/ScreenSaver';
+import { NightMode } from './components/NightMode';
 import { GroceryView } from './components/GroceryView';
+import { MealsView } from './components/MealsView';
 import { OmniAdd } from './components/OmniAdd';
+import { VoiceAssist } from './components/VoiceAssist';
+import { MagicImportModal } from './components/MagicImportModal';
 import { CalendarSidebar } from './components/CalendarSidebar';
 import { Timer } from './components/Timer';
 import { WeatherView } from './components/WeatherView';
 import { useIngressDetect } from './hooks/useIngressDetect';
 import { useHaAuth } from './hooks/useHaAuth';
 import { useTheme } from './hooks/useTheme';
+import { NIGHT_THEME_ID } from './display/night-mode';
+import { useNightScheduleActive } from './display/use-night-schedule';
 import { useLocalCalendar } from './hooks/useLocalCalendar';
 import { useDashboardTasks } from './hooks/useDashboardTasks';
 import { RewardsView } from './components/RewardsView';
 import OnboardingView from './components/OnboardingView';
 import { FocusView } from './components/focus/FocusView';
+import { FocusMissingMember } from './components/focus/FocusMissingMember';
 import { getFocusMemberId, clearFocusMode, setDeviceFocusMember } from './focus';
-import { CalendarEvent, resolveCalendarColor } from './types';
+import { CalendarEvent, resolveCalendarColor, normalizeCalendarLayout, type CalendarLayout } from './types';
 import { resolveEventColor } from './utils/calendar-colors';
 import { deduplicateEvents } from './utils/event-dedupe';
+import { buildMonthGrid } from './utils/month-grid';
 import { getConfig, patchConfig } from './config';
+import { loadProtectedRuntimeConfig } from './api/runtime-config';
 import { I18nContext, createI18n } from './i18n';
+import { HiddenCornerGesture } from './components/HiddenCornerGesture';
+import { GuestBadge } from './components/GuestBadge';
+import { kioskHotCorner, kioskNavVisible, shouldOfferKioskGesture } from './display/hidden-gesture';
+import { filterCalendarsForGuest, filterEventsForGuest, guestCanSee, guestMayMutateEvent, guestPinConfigured } from './display/guest-mode';
+import { checklistCompletedIds, checklistGuestCheckedIds, planChecklistToggle } from './display/checklist-completion';
+import { ToastHost } from './components/ToastHost';
+import { useGuestMode } from './hooks/useGuestMode';
+import { attachDirectHaClient } from './api/home-sensor-stream';
+import { attachPhotoClient } from './api/photos';
+import { DEMO_CALENDARS, DEMO_EVENTS } from './demo/fixtures';
+import { demoInitialView } from './demo/location';
+import { normalizeNavigateView } from './voice/assist';
+import { PairDeviceScreen } from './components/PairDeviceScreen';
+import { useDevicePairing } from './hooks/useDevicePairing';
+import { clearAddonConnection, getAddonBaseUrl, saveAddonConnection } from './api/addon-connection';
+import { clearDeviceSession } from './api/device-session';
+import { removeSecureItem, StorageKeys } from './api/secure-storage';
 
-const config = getConfig();
+function bootLocale(): string {
+  try {
+    const raw = localStorage.getItem('beacon-settings');
+    if (!raw) return 'en-US';
+    const parsed = JSON.parse(raw) as { locale?: unknown };
+    return typeof parsed.locale === 'string' && parsed.locale ? parsed.locale : 'en-US';
+  } catch {
+    return 'en-US';
+  }
+}
 
+/** Drop the stored connection and return to the onboarding choice. */
+async function switchConnectionMode(): Promise<void> {
+  await clearAddonConnection();
+  await clearDeviceSession();
+  await Promise.all([
+    removeSecureItem(StorageKeys.ONBOARDED),
+    removeSecureItem(StorageKeys.HA_URL),
+    removeSecureItem(StorageKeys.HA_TOKEN),
+    removeSecureItem(StorageKeys.HA_REFRESH_TOKEN),
+  ]);
+  window.location.reload();
+}
+
+function BootScreen() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-primary)' }}>
+      <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</div>
+    </div>
+  );
+}
+
+/**
+ * The public script only has the pairing-screen chrome. Weather, photos,
+ * the screen saver, and the Home Assistant URL are merged from the protected
+ * endpoint once this browser is paired, on ingress, or when the native shell
+ * falls through to ready — and before the dashboard reads them.
+ */
 export function App() {
+  const demoMode = import.meta.env.VITE_DEMO === 'true';
+  const pairing = useDevicePairing(!demoMode);
+  const [runtimeReady, setRuntimeReady] = useState(demoMode);
+
+  useEffect(() => {
+    if (demoMode) return;
+    if (pairing.status !== 'ready') {
+      setRuntimeReady(false);
+      return;
+    }
+    let cancelled = false;
+    loadProtectedRuntimeConfig().finally(() => {
+      if (!cancelled) setRuntimeReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [demoMode, pairing.status]);
+
+  if (!demoMode && (pairing.status === 'checking' || (pairing.status === 'ready' && !runtimeReady))) {
+    return <BootScreen />;
+  }
+
+  if (pairing.status === 'required') {
+    return (
+      <I18nContext.Provider value={createI18n(bootLocale())}>
+        <PairDeviceScreen
+          onPaired={pairing.markReady}
+          onSwitchMode={getAddonBaseUrl() ? switchConnectionMode : undefined}
+        />
+      </I18nContext.Provider>
+    );
+  }
+
+  return <BeaconApp />;
+}
+
+function BeaconApp() {
   const auth = useHaAuth();
   const { client, connected } = useHomeAssistant();
   const { isIngress, compact } = useIngressDetect();
   const {
     settings,
+    loaded: settingsLoaded,
     updateSettings,
     resetSettings,
     exportSettings,
     importSettings,
     clearLocalStorage,
   } = useSettings();
+  const fontStatus = useAppliedFonts(settings.headingFont, settings.bodyFont);
+  const guest = useGuestMode(settings.guestTimeoutHours, settings.guestPin);
+
+  useEffect(() => {
+    attachDirectHaClient(client());
+    attachPhotoClient(client());
+    return () => {
+      attachDirectHaClient(null);
+      attachPhotoClient(null);
+    };
+  }, [client, connected]);
 
   const i18n = useMemo(() => createI18n(settings.locale), [settings.locale]);
   const { t } = i18n;
 
   const {
     members,
+    loaded: familyLoaded,
     addMember,
     updateMember,
     removeMember,
@@ -69,6 +190,7 @@ export function App() {
   const {
     calendars: haCalendars,
     events: haEvents,
+    loadedRanges,
     fetchCalendars,
     fetchEvents,
     createEvent: createHaEvent,
@@ -89,112 +211,157 @@ export function App() {
     calendarName: localCal.calendar.name,
   });
 
-  // Merge HA + local calendars and events, ensuring consistent color resolution
+  const demoMode = import.meta.env.VITE_DEMO === 'true';
+
+  // Merge HA + local calendars and events, ensuring consistent color resolution.
+  // The screenshot build substitutes the fictional Rivera calendars so each
+  // family column has its own color.
   const calendars = useMemo(
-    () => [
-      { ...localCal.calendar, color: localCalendarColor },
-      ...haCalendars.map((cal, index) => ({
-        ...cal,
-        color: resolveCalendarColor(cal.id, index, {
-          calendarColors: settings.calendarColors,
-          members,
-          defaultColor: cal.color,
-          calendarName: cal.name,
-        }),
-      })),
-    ],
-    [localCal.calendar, localCalendarColor, haCalendars, settings.calendarColors, members],
+    () => (demoMode
+      ? DEMO_CALENDARS
+      : [
+          { ...localCal.calendar, color: localCalendarColor },
+          ...haCalendars.map((cal, index) => ({
+            ...cal,
+            color: resolveCalendarColor(cal.id, index, {
+              calendarColors: settings.calendarColors,
+              members,
+              defaultColor: cal.color,
+              calendarName: cal.name,
+            }),
+          })),
+        ]),
+    [demoMode, localCal.calendar, localCalendarColor, haCalendars, settings.calendarColors, members],
   );
   const events = useMemo(
-    () => [
-      ...localCal.events.map((ev) => ({ ...ev, color: localCalendarColor })),
-      ...haEvents,
-    ]
-      .map((ev) => {
-        const color = resolveEventColor(ev, {
-          calendarColors: settings.calendarColors,
-          members,
-        });
-        return color === ev.color ? ev : { ...ev, color };
-      })
-      .sort((a, b) => a.start.localeCompare(b.start)),
-    [localCal.events, localCalendarColor, haEvents, settings.calendarColors, members],
+    () => (demoMode
+      ? DEMO_EVENTS
+      : [
+          ...localCal.events.map((ev) => ({ ...ev, color: localCalendarColor })),
+          ...haEvents,
+        ]
+          .map((ev) => {
+            const color = resolveEventColor(ev, {
+              calendarColors: settings.calendarColors,
+              members,
+            });
+            return color === ev.color ? ev : { ...ev, color };
+          })
+          .sort((a, b) => a.start.localeCompare(b.start))),
+    [demoMode, localCal.events, localCalendarColor, haEvents, settings.calendarColors, members],
+  );
+  const screenEvents = useMemo(
+    () => filterEventsForGuest(events, guest.active, settings.guestHiddenCalendars),
+    [events, guest.active, settings.guestHiddenCalendars],
+  );
+  const screenCalendars = useMemo(
+    () => filterCalendarsForGuest(calendars, guest.active, settings.guestHiddenCalendars),
+    [calendars, guest.active, settings.guestHiddenCalendars],
   );
 
   // Route create/update/delete to local or HA based on calendar ID
   const createEvent = useCallback(async (calendarId: string, eventData: Parameters<typeof createHaEvent>[1]) => {
+    if (!guestMayMutateEvent(guest.active, 'create')) return;
     if (calendarId === localCal.calendar.id) {
       localCal.createEvent(eventData);
     } else {
       await createHaEvent(calendarId, eventData);
     }
-  }, [localCal, createHaEvent]);
+  }, [localCal, createHaEvent, guest.active]);
 
   const updateEvent = useCallback(async (calendarId: string, uid: string, eventData: Parameters<typeof updateHaEvent>[2]) => {
+    if (!guestMayMutateEvent(guest.active, 'edit')) return;
     if (calendarId === localCal.calendar.id) {
       localCal.updateEvent(uid, eventData);
     } else {
       await updateHaEvent(calendarId, uid, eventData);
     }
-  }, [localCal, updateHaEvent]);
+  }, [localCal, updateHaEvent, guest.active]);
 
   const deleteEvent = useCallback(async (calendarId: string, uid: string) => {
+    if (!guestMayMutateEvent(guest.active, 'delete')) return;
     if (calendarId === localCal.calendar.id) {
       localCal.deleteEvent(uid);
     } else {
       await deleteHaEvent(calendarId, uid);
     }
-  }, [localCal, deleteHaEvent]);
+  }, [localCal, deleteHaEvent, guest.active]);
 
   const { weather } = useWeather(client);
-  const music = useMusic(client, connected);
+  const music = useMusic(client, connected, settings.musicDefaultPlayer);
+  const musicOn = musicFeatureEnabled(settings.hiddenTabs);
   const {
     chores,
     completionsToday,
+    loaded: choresLoaded,
     completeChore,
     uncompleteChore,
+    refresh: refreshChores,
   } = useChores();
+
+  useChorePrivileges(members, chores, familyLoaded && choresLoaded);
 
   const dashboardTasks = useDashboardTasks(connected, settings.groceryListIds);
 
-  // Apply theme at App level so it stays active regardless of which view is shown
-  const { setTheme } = useTheme();
+  // Apply theme at App level so it stays active regardless of which view is shown.
+  // Night mode forces the dark theme without rewriting the saved theme id.
+  const nightSchedule = useMemo(() => ({
+    enabled: settings.nightModeEnabled,
+    start: settings.nightModeStart,
+    end: settings.nightModeEnd,
+    override: settings.nightModeOverride,
+  }), [
+    settings.nightModeEnabled,
+    settings.nightModeStart,
+    settings.nightModeEnd,
+    settings.nightModeOverride,
+  ]);
+  const nightActive = useNightScheduleActive(nightSchedule, settingsLoaded);
+  const { setTheme } = useTheme({ forceId: nightActive ? NIGHT_THEME_ID : null });
   useEffect(() => {
     setTheme(settings.themeId);
   }, [settings.themeId, setTheme]);
 
-  // Calendar-view visibility state. Seeded from the Settings-level
-  // permanentlyHiddenCalendars list (source of truth) so calendars disabled
-  // in Settings → Calendar are hidden here too, and kept in sync whenever
-  // that setting changes (e.g. edited in another tab/session) rather than
-  // only on first mount.
-  const [hiddenCalendars, setHiddenCalendars] = useState<Set<string>>(
+  // Pill taps toggle this view filter. It persists like the dashboard's
+  // saved views and is not settings.permanentlyHiddenCalendars. That list
+  // stays a Settings-only choice: it removes the pill and hides the
+  // calendar on the dashboard as well as the calendar view. The first load
+  // moves ids that were already in the list into this filter.
+  const { hiddenCalendars, toggleCalendar: handleToggleCalendar } = useCalendarViewFilter(settingsLoaded);
+  const permanentlyHidden = useMemo(
     () => new Set(settings.permanentlyHiddenCalendars),
+    [settings.permanentlyHiddenCalendars],
+  );
+  const calendarsHiddenInView = useMemo(
+    () => hiddenCalendarIdsForView(hiddenCalendars, settings.permanentlyHiddenCalendars),
+    [hiddenCalendars, settings.permanentlyHiddenCalendars],
   );
 
-  useEffect(() => {
-    setHiddenCalendars(new Set(settings.permanentlyHiddenCalendars));
-  }, [settings.permanentlyHiddenCalendars]);
-
-  const deduplicatedEvents = useMemo(
-    () => deduplicateEvents(events, { members, calendarColors: settings.calendarColors }),
-    [events, members, settings.calendarColors],
+  const deduplicatedScreenEvents = useMemo(
+    () => deduplicateEvents(screenEvents, { members, calendarColors: settings.calendarColors }),
+    [screenEvents, members, settings.calendarColors],
   );
-
-  const visibleEvents = useMemo(
-    () =>
-      deduplicateEvents(
-        events.filter((event) => !hiddenCalendars.has(event.calendarId)),
-        { members, calendarColors: settings.calendarColors },
-      ),
-    [events, hiddenCalendars, members, settings.calendarColors],
+  const dashboardEvents = useMemo(
+    () => deduplicateEvents(
+      screenEvents.filter((event) => !permanentlyHidden.has(event.calendarId)),
+      { members, calendarColors: settings.calendarColors },
+    ),
+    [screenEvents, permanentlyHidden, members, settings.calendarColors],
+  );
+  const calendarEvents = useMemo(
+    () => deduplicateEvents(
+      screenEvents.filter((event) => !calendarsHiddenInView.has(event.calendarId)),
+      { members, calendarColors: settings.calendarColors },
+    ),
+    [screenEvents, calendarsHiddenInView, members, settings.calendarColors],
   );
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [prefillDate, setPrefillDate] = useState<string | null>(null);
   const [prefillTime, setPrefillTime] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<SidebarView>(
-    (settings.defaultView as SidebarView) || 'dashboard'
+  const [activeView, setActiveView] = useState<SidebarView>(() =>
+    demoInitialView((settings.defaultView as SidebarView) || 'dashboard')
   );
 
   // Kid Display (focus) mode — URL param wins, then device-local storage
@@ -215,6 +382,7 @@ export function App() {
   }, [focusMemberId, members.length]);
 
   const focusInvalid = !!focusMemberId && !focusMember && (members.length > 0 || focusLoadTimedOut);
+  const [kioskNavRevealed, setKioskNavRevealed] = useState(false);
 
   const handleExitFocus = useCallback(() => {
     clearFocusMode();
@@ -226,62 +394,123 @@ export function App() {
     setFocusMemberId(memberId);
   }, []);
 
-  // Visible week shown by the calendar (drives event fetch window)
+  // Visible week shown by the calendar. Dashboard day changes do not move
+  // this — see eventRanges below.
   const [visibleWeekStart, setVisibleWeekStart] = useState<Date>(() =>
     startOfWeek(new Date(), { weekStartsOn: settings.weekStartsOn }),
   );
 
+  // Session calendar layout. Starts from the saved default (read synchronously
+  // so the first paint matches) and keeps the last switcher choice until the
+  // user changes that default in Settings.
+  const [calendarLayout, setCalendarLayout] = useState<CalendarLayout>(() => readStoredCalendarLayout());
+  const calendarLayoutTouched = useRef(false);
+  const appliedCalendarDefault = useRef<CalendarLayout | null>(null);
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const next = normalizeCalendarLayout(settings.defaultCalendarView);
+    const settingChanged = appliedCalendarDefault.current !== null
+      && appliedCalendarDefault.current !== next;
+    const firstApply = appliedCalendarDefault.current === null;
+    appliedCalendarDefault.current = next;
+    if (firstApply && calendarLayoutTouched.current) return;
+    if (!calendarLayoutTouched.current || settingChanged) {
+      setCalendarLayout(next);
+      if (settingChanged) calendarLayoutTouched.current = false;
+    }
+  }, [settingsLoaded, settings.defaultCalendarView]);
+
+  const handleCalendarLayoutChange = useCallback((layout: CalendarLayout) => {
+    calendarLayoutTouched.current = true;
+    setCalendarLayout(layout);
+  }, []);
+
+  const [visibleMonthStart, setVisibleMonthStart] = useState<Date>(() =>
+    buildMonthGrid(new Date(), settings.weekStartsOn).days[0],
+  );
+  const handleVisibleMonthChange = useCallback((gridStart: Date) => {
+    setVisibleMonthStart((current) => (
+      current.getTime() === gridStart.getTime() ? current : gridStart
+    ));
+  }, []);
+
   // Day currently selected on the Dashboard's day view
   const [dashboardDate, setDashboardDate] = useState<Date>(() => startOfDay(new Date()));
 
-  // Helper: refetch events for a given week, with one extra day on either side
-  // so multi-day events that bleed in/out of the visible week still render.
-  const refetchEventsForWeek = useCallback(
-    async (weekStart: Date) => {
-      const rangeStart = addDays(weekStart, -1);
-      const rangeEnd = addDays(weekStart, 8);
-      await fetchEvents(rangeStart.toISOString(), rangeEnd.toISOString());
-    },
-    [fetchEvents],
+  // Which windows to load. The calendar week follows visibleWeekStart; the
+  // month grid follows visibleMonthStart (including adjacent-month days);
+  // the dashboard follows dashboardDate.
+  const eventRanges = useMemo(
+    () => rangesForView({
+      activeView,
+      dashboardDate,
+      visibleWeekStart,
+      weekStartsOn: settings.weekStartsOn,
+      calendarLayout,
+      visibleMonthStart,
+    }),
+    [activeView, dashboardDate, visibleWeekStart, settings.weekStartsOn, calendarLayout, visibleMonthStart],
+  );
+  const eventRangeKey = eventRanges.map((range) => `${range.startMs}:${range.endMs}`).join('|');
+  const eventRangesRef = useRef(eventRanges);
+  eventRangesRef.current = eventRanges;
+  const loadedRangesRef = useRef(loadedRanges);
+  loadedRangesRef.current = loadedRanges;
+
+  const refetchRanges = useCallback(async (
+    ranges: { startMs: number; endMs: number }[],
+  ) => {
+    const seen = new Set<string>();
+    for (const range of ranges) {
+      const key = `${range.startMs}:${range.endMs}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await fetchEvents(new Date(range.startMs).toISOString(), new Date(range.endMs).toISOString());
+    }
+  }, [fetchEvents]);
+
+  const refetchActiveRanges = useCallback(
+    () => refetchRanges(eventRangesRef.current),
+    [refetchRanges],
   );
 
-  // Keep the event fetch window around the Dashboard's selected day. Without
-  // this, stepping the dashboard date past the fetched week shows no events.
-  useEffect(() => {
-    const week = startOfWeek(dashboardDate, { weekStartsOn: settings.weekStartsOn });
-    setVisibleWeekStart((prev) => (prev.getTime() === week.getTime() ? prev : week));
-  }, [dashboardDate, settings.weekStartsOn]);
+  const { selectedDayLoading, isDayLoaded } = useEnsureEventRange({
+    enabled: connected,
+    activeView,
+    dashboardDate,
+    ranges: eventRanges,
+    loadedRanges,
+    fetchEvents,
+  });
 
   // Event notifications (browser + HA mobile_app)
-  useNotifications(deduplicatedEvents, client, !focusMemberId, settings.notificationMinutes);
+  useNotifications(deduplicatedScreenEvents, client, !focusMemberId, settings.notificationMinutes);
 
   // Leaderboard is still a slide-over panel (not a full view); Chores is now
   // a real full-screen activeView (see PRD: dedicated chores screen).
   const [showLeaderboard, setShowLeaderboard] = useState(false);
 
-  // Fetch data when connected, or when the user navigates to a different week.
+  // Calendar list on connect. Event windows are loaded by useEnsureEventRange
+  // so a dashboard date outside the visible week is fetched too.
   useEffect(() => {
     if (!connected) return;
+    void fetchCalendars();
+  }, [connected, fetchCalendars]);
 
-    const loadData = async () => {
-      await fetchCalendars();
-      await refetchEventsForWeek(visibleWeekStart);
-    };
-
-    loadData();
-
-    // Refresh every 5 minutes for the currently-visible week
+  // Revalidate the windows on screen. Cached weeks are left alone until the
+  // user comes back to them (useEnsureEventRange treats them as stale then).
+  useEffect(() => {
+    if (!connected) return;
     const interval = setInterval(() => {
-      refetchEventsForWeek(visibleWeekStart);
+      void refetchActiveRanges();
     }, 5 * 60 * 1000);
-
     return () => clearInterval(interval);
-  }, [connected, fetchCalendars, refetchEventsForWeek, visibleWeekStart]);
+  }, [connected, refetchActiveRanges, eventRangeKey]);
 
   // Re-fetch when calendar colors or family members change so colors update
   // immediately, without recreating the 5-minute polling interval above.
-  const colorRefreshRef = useRef({ connected, fetchCalendars, refetchEventsForWeek, visibleWeekStart });
-  colorRefreshRef.current = { connected, fetchCalendars, refetchEventsForWeek, visibleWeekStart };
+  const colorRefreshRef = useRef({ connected, fetchCalendars, refetchRanges });
+  colorRefreshRef.current = { connected, fetchCalendars, refetchRanges };
   const didColorRefreshMount = useRef(false);
   useEffect(() => {
     if (!didColorRefreshMount.current) {
@@ -289,39 +518,28 @@ export function App() {
       return;
     }
     if (!colorRefreshRef.current.connected) return;
-    colorRefreshRef.current.fetchCalendars();
-    colorRefreshRef.current.refetchEventsForWeek(colorRefreshRef.current.visibleWeekStart);
+    void colorRefreshRef.current.fetchCalendars();
+    const ranges = loadedRangesRef.current.length > 0
+      ? loadedRangesRef.current
+      : eventRangesRef.current;
+    void colorRefreshRef.current.refetchRanges(ranges);
   }, [settings.calendarColors, members]);
 
-  const handleToggleCalendar = useCallback((calendarId: string) => {
-    setHiddenCalendars(prev => {
-      const next = new Set(prev);
-      if (next.has(calendarId)) {
-        next.delete(calendarId);
-      } else {
-        next.add(calendarId);
-      }
-      // Persist to Settings so the Calendar-view selection survives
-      // navigation/remount and reload — settings.permanentlyHiddenCalendars
-      // is the single source of truth for calendar visibility.
-      updateSettings({ permanentlyHiddenCalendars: Array.from(next) });
-      return next;
-    });
-  }, [updateSettings]);
-
   const handleEventClick = useCallback((event: CalendarEvent) => {
+    if (!guestMayMutateEvent(guest.active, 'edit')) return;
     setSelectedEvent(event);
     setPrefillDate(null);
     setPrefillTime(null);
     setShowModal(true);
-  }, []);
+  }, [guest.active]);
 
   const handleSlotClick = useCallback((date: string, hour: number) => {
+    if (!guestMayMutateEvent(guest.active, 'create')) return;
     setSelectedEvent(null);
     setPrefillDate(date);
     setPrefillTime(`${String(hour).padStart(2, '0')}:00`);
     setShowModal(true);
-  }, []);
+  }, [guest.active]);
 
   const handleCloseModal = useCallback(() => {
     setShowModal(false);
@@ -331,6 +549,7 @@ export function App() {
   }, []);
 
   const handleSaveEvent = useCallback(async (calendarId: string, data: EventFormData) => {
+    if (!guestMayMutateEvent(guest.active, selectedEvent ? 'edit' : 'create')) return;
     const eventData = data.allDay
       ? {
           summary: data.summary,
@@ -394,7 +613,7 @@ export function App() {
         await createEvent(calendarId, eventData);
       }
 
-      await refetchEventsForWeek(visibleWeekStart);
+      await refetchActiveRanges();
 
       handleCloseModal();
     } catch (err) {
@@ -403,7 +622,7 @@ export function App() {
       // instead of the save silently appearing to do nothing.
       throw err;
     }
-  }, [selectedEvent, createEvent, updateEvent, deleteEvent, refetchEventsForWeek, visibleWeekStart, handleCloseModal]);
+  }, [selectedEvent, createEvent, updateEvent, deleteEvent, refetchActiveRanges, handleCloseModal, guest.active]);
 
   const handleDeleteEvent = useCallback(async (calendarId: string, eventId: string) => {
     try {
@@ -412,7 +631,7 @@ export function App() {
       }
       await deleteEvent(calendarId, eventId);
 
-      await refetchEventsForWeek(visibleWeekStart);
+      await refetchActiveRanges();
 
       handleCloseModal();
     } catch (err) {
@@ -421,9 +640,10 @@ export function App() {
         ? new Error('This calendar does not support deleting events.')
         : err;
     }
-  }, [selectedEvent, deleteEvent, refetchEventsForWeek, visibleWeekStart, handleCloseModal]);
+  }, [selectedEvent, deleteEvent, refetchActiveRanges, handleCloseModal]);
 
   const handleEventReschedule = useCallback(async (event: CalendarEvent, newDate: string, newHour: number) => {
+    if (!guestMayMutateEvent(guest.active, 'edit')) return;
     try {
       const oldStart = new Date(event.start);
       const oldEnd = new Date(event.end);
@@ -455,22 +675,24 @@ export function App() {
         }
       }
 
-      await refetchEventsForWeek(visibleWeekStart);
+      await refetchActiveRanges();
     } catch (err) {
       console.error('Failed to reschedule event:', err);
     }
-  }, [updateEvent, deleteEvent, createEvent, refetchEventsForWeek, visibleWeekStart]);
+  }, [updateEvent, deleteEvent, createEvent, refetchActiveRanges, guest.active]);
 
   const handleAddEvent = useCallback(() => {
+    if (!guestMayMutateEvent(guest.active, 'create')) return;
     setSelectedEvent(null);
     // Default new events to the day currently selected on the dashboard.
     setPrefillDate(activeView === 'dashboard' ? format(dashboardDate, 'yyyy-MM-dd') : null);
     setPrefillTime(null);
     setShowModal(true);
-  }, [activeView, dashboardDate]);
+  }, [activeView, dashboardDate, guest.active]);
 
   const handleChangeView = useCallback(
     (view: SidebarView) => {
+      if (view === 'settings' && !guestCanSee(guest.active, 'settings')) return;
       // Leaderboard opens as an overlay, doesn't change the main view.
       // Chores is a real activeView now (dedicated full-screen view).
       if (view === 'leaderboard') {
@@ -481,36 +703,74 @@ export function App() {
       setShowLeaderboard(false);
       setActiveView(view);
     },
-    [],
+    [guest.active],
   );
+
+  useEffect(() => {
+    const ha = client();
+    if (!connected || !ha) return undefined;
+    let cancelled = false;
+    const ids: number[] = [];
+    const watch = (eventType: string, handler: (event: { data?: { view?: unknown } }) => void) => {
+      ha.subscribeEvents(eventType, (event) => {
+        handler(event as { data?: { view?: unknown } });
+      }).then((id) => {
+        if (cancelled) ha.unsubscribe(id);
+        else ids.push(id);
+      }).catch((err) => {
+        console.warn(`[beacon] ${eventType} subscription failed`, err);
+      });
+    };
+    watch('beacon_navigate', (event) => {
+      const view = normalizeNavigateView(event?.data?.view);
+      if (view) handleChangeView(view);
+    });
+    watch('beacon_chore_completed', () => {
+      void refreshChores();
+    });
+    return () => {
+      cancelled = true;
+      ids.forEach((id) => ha.unsubscribe(id));
+    };
+  }, [client, connected, handleChangeView, refreshChores]);
 
   const handleClosePanel = useCallback(() => {
     setShowLeaderboard(false);
   }, []);
 
-  // Build a set of chore IDs completed today (for the dashboard checklist).
-  // We use the first member for now; a member-picker could be added later.
-  const firstMemberId = members.length > 0 ? members[0].id : '__none__';
-  const completedChoreIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const c of completionsToday) {
-      if (c.member_id === firstMemberId) {
-        ids.add(c.chore_id);
-      }
-    }
-    return ids;
-  }, [completionsToday, firstMemberId]);
+  // Family check-offs on these lists still use the first member. A guest
+  // check-off uses the chore's assignee and the same `by: 'guest'` marker
+  // as the Chores screen. An unassigned guest check-off has no member.
+  const checklistScope = useMemo(() => ({
+    chores,
+    members,
+    completions: completionsToday,
+    guestActive: guest.active,
+  }), [chores, members, completionsToday, guest.active]);
+  const completedChoreIds = useMemo(
+    () => checklistCompletedIds(checklistScope),
+    [checklistScope],
+  );
+  const guestCheckedChoreIds = useMemo(
+    () => checklistGuestCheckedIds(checklistScope),
+    [checklistScope],
+  );
 
   const handleToggleChore = useCallback(
     (choreId: string) => {
-      if (completedChoreIds.has(choreId)) {
-        uncompleteChore(choreId, firstMemberId);
+      const plan = planChecklistToggle({ ...checklistScope, choreId });
+      if (plan.action === 'uncomplete') {
+        uncompleteChore(choreId, plan.memberId);
       } else {
-        completeChore(choreId, firstMemberId);
+        completeChore(choreId, plan.memberId, plan.by);
       }
     },
-    [completedChoreIds, completeChore, uncompleteChore, firstMemberId]
+    [checklistScope, completeChore, uncompleteChore],
   );
+
+  useEffect(() => {
+    if (guest.active && activeView === 'settings') setActiveView('dashboard');
+  }, [guest.active, activeView]);
 
   // Handle onboarding completion
   const handleOnboardingComplete = useCallback(async (haUrl: string, haToken: string) => {
@@ -518,6 +778,11 @@ export function App() {
     patchConfig({ ha_url: haUrl, ha_token: haToken });
     window.location.reload();
   }, [auth]);
+
+  const handleAddonConnect = useCallback(async (addonUrl: string) => {
+    await saveAddonConnection(addonUrl);
+    window.location.reload();
+  }, []);
 
   const handleOAuthStart = useCallback((haUrl: string) => {
     auth.startOAuth(haUrl);
@@ -542,9 +807,13 @@ export function App() {
       // Don't intercept when typing in inputs
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // Number keys must not bypass a locked kiosk or a Kid Display assignment.
+      if (focusMemberId) return;
+      if (settings.kioskMode && !kioskNavRevealed) return;
 
       const view = viewMap[e.key];
       if (view) {
+        if (view === 'settings' && !guestCanSee(guest.active, 'settings')) return;
         e.preventDefault();
         setActiveView(view);
       }
@@ -552,17 +821,25 @@ export function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [settings.kioskMode, kioskNavRevealed, guest.active, focusMemberId]);
 
   const sidebarPos = settings.sidebarPosition || 'left';
+  const showNav = kioskNavVisible(settings.kioskMode, settings.kioskRevealGesture, kioskNavRevealed);
+  const offerKioskGesture = shouldOfferKioskGesture(settings.kioskMode, settings.kioskRevealGesture);
+  const offerGuestGesture = guestPinConfigured(settings.guestPin) || guest.active;
+  const nightMode = (
+    <NightMode
+      active={nightActive}
+      brightness={settings.nightModeBrightness}
+      clockOnly={settings.nightModeClockOnly}
+      timeFormat={settings.timeFormat}
+      hotCorner={kioskHotCorner(sidebarPos)}
+    />
+  );
 
-  // Show loading screen while checking stored credentials
+  // Show loading screen while checking stored credentials.
   if (auth.state.loading) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-primary)' }}>
-        <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</div>
-      </div>
-    );
+    return <BootScreen />;
   }
 
   // Show onboarding ONLY when running as a standalone app with no HA connection configured.
@@ -574,23 +851,64 @@ export function App() {
     window !== window.parent ||
     window.location.pathname.includes('/ingress/')
   );
-  if (!isHaManaged && !auth.state.isOnboarded) {
+  if (!demoMode && !isHaManaged && !auth.state.isOnboarded) {
     return (
       <OnboardingView
         onComplete={handleOnboardingComplete}
         onOAuthStart={handleOAuthStart}
+        onAddonConnect={handleAddonConnect}
       />
     );
   }
 
   // Kid Display mode: replace the entire shell (same pattern as onboarding)
+  const voiceControl = settings.voiceButton ? (
+    <VoiceAssist
+      placement={showNav ? (sidebarPos === 'right' ? 'sidebar-right' : sidebarPos === 'bottom' ? 'sidebar-bottom' : 'sidebar-left') : 'kiosk'}
+      getClient={client}
+      onNavigate={handleChangeView}
+      onRefreshChores={() => { void refreshChores(); }}
+    />
+  ) : null;
+
+  // An unknown ?display= id must not fall through to the parent shell.
+  if (focusInvalid) {
+    return (
+      <I18nContext.Provider value={i18n}>
+        <FocusMissingMember
+          members={members}
+          corner={kioskHotCorner(sidebarPos)}
+          onExit={handleExitFocus}
+        />
+        {nightMode}
+      </I18nContext.Provider>
+    );
+  }
+
   if (focusMember) {
     return (
-      <FocusView
-        memberId={focusMember.id}
-        settings={settings}
-        onExit={handleExitFocus}
-      />
+      <I18nContext.Provider value={i18n}>
+        <FocusView
+          memberId={focusMember.id}
+          settings={settings}
+          events={dashboardEvents}
+          weather={weather}
+          onExit={handleExitFocus}
+          guestActive={guest.active}
+          onEnterGuest={guest.enter}
+          onExitGuest={guest.exit}
+        />
+        {settings.voiceButton && (
+          <VoiceAssist
+            placement="kiosk"
+            getClient={client}
+            onNavigate={handleChangeView}
+            onRefreshChores={() => { void refreshChores(); }}
+          />
+        )}
+        <IntercomCall />
+        {nightMode}
+      </I18nContext.Provider>
     );
   }
 
@@ -600,27 +918,38 @@ export function App() {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-primary)' }}>
         <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Loading...</div>
+        {nightMode}
       </div>
     );
   }
 
   return (
     <I18nContext.Provider value={i18n}>
-    <div className={`beacon ${settings.kioskMode ? 'beacon--kiosk' : `beacon--sidebar-${sidebarPos}`} ${isIngress ? 'beacon--ingress' : ''} ${compact ? 'beacon--compact' : ''}`}>
-      {focusInvalid && (
-        <div className="focus-invalid-banner">
-          {t('app.kidDisplayNotFound')}
-          <button type="button" className="settings-btn" onClick={handleExitFocus}>
-            {t('app.dismiss')}
-          </button>
-        </div>
+    <div className={`beacon ${showNav ? `beacon--sidebar-${sidebarPos}` : 'beacon--kiosk'} ${isIngress ? 'beacon--ingress' : ''} ${compact ? 'beacon--compact' : ''}`}>
+      {/* Kiosk hides the sidebar until the corner gesture (or Escape) reveals it. */}
+      {(offerKioskGesture || offerGuestGesture) && (
+        <HiddenCornerGesture
+          purpose={offerKioskGesture ? 'kiosk' : 'guest'}
+          corner={kioskHotCorner(sidebarPos)}
+          members={members}
+          guestPin={settings.guestPin}
+          guestActive={guest.active}
+          onEnterGuest={guest.enter}
+          onExitGuest={guest.exit}
+          onGrantedChange={(granted) => {
+            if (guest.active) return;
+            setKioskNavRevealed(granted);
+          }}
+        />
       )}
-      {/* Sidebar — hidden entirely in Kiosk Mode (Settings > Display) */}
-      {!settings.kioskMode && (
+      {guest.active && <GuestBadge />}
+      {showNav && (
         <Sidebar
           activeView={activeView}
           onChangeView={handleChangeView}
           position={sidebarPos}
+          showSettings={guest.canSee('settings')}
+          hiddenTabs={settings.hiddenTabs}
         />
       )}
 
@@ -629,15 +958,16 @@ export function App() {
         {activeView === 'dashboard' ? (
           <>
             <DashboardView
-              events={visibleEvents}
+              events={dashboardEvents}
               weather={weather}
               chores={settings.choresEnabled ? chores : []}
               completedChoreIds={completedChoreIds}
               onToggleChore={handleToggleChore}
+              guestCheckedChoreIds={guestCheckedChoreIds}
               todoItems={dashboardTasks.items}
               onToggleTodo={dashboardTasks.toggleItem}
               onWeatherClick={() => setActiveView('weather')}
-              onEventClick={handleEventClick}
+              onEventClick={guest.canSee('editEvents') ? handleEventClick : undefined}
               members={members}
               taskmateUsers={dashboardTasks.users}
               layout={settings.dashboardLayout}
@@ -645,18 +975,39 @@ export function App() {
               timeFormat={settings.timeFormat}
               selectedDate={dashboardDate}
               onSelectedDateChange={setDashboardDate}
+              eventsLoading={selectedDayLoading}
+              isDayLoaded={isDayLoaded}
+              onPlanMeals={() => setActiveView('meals')}
+              groceryListId={settings.defaultGroceryList || 'beacon-shopping'}
+              grocyExpiringEnabled={settings.grocyExpiringEnabled}
+              grocyMissingEnabled={settings.grocyMissingEnabled}
+              guestActive={guest.active}
+              homeSensorsEnabled={settings.homeSensorsEnabled}
+              homeSensors={settings.homeSensors}
+              grocyEnabled={settings.grocyEnabled}
+              connected={connected}
             />
             <OmniAdd
               onAddEvent={handleAddEvent}
+              allowAddEvent={guest.canSee('createEvents')}
               onAddGroceryItem={() => setActiveView('grocery')}
               onAddChore={() => handleChangeView('chores')}
               onNavigateTimer={() => setActiveView('timer')}
               sidebarPosition={sidebarPos}
             />
+            {settings.magicImport && !settings.kioskMode && guest.canSee('magicImport') && (
+              <button
+                type="button"
+                className={`settings-btn settings-btn--primary magic-import-launch${settings.voiceButton ? ' magic-import-launch--beside-voice' : ''}`}
+                onClick={() => setShowImport(true)}
+              >
+                {t('import.open')}
+              </button>
+            )}
           </>
         ) : activeView === 'chores' ? (
           settings.choresEnabled ? (
-            <ChoresView />
+            <ChoresView guestActive={guest.active} />
           ) : (
             <div className="chores-empty" style={{ padding: 48 }}>
               {t('app.choresDisabled')}
@@ -684,17 +1035,31 @@ export function App() {
             onExportSettings={exportSettings}
             onImportSettings={importSettings}
             onClearLocalStorage={clearLocalStorage}
+            fontStatus={fontStatus}
             members={members}
             onAddMember={addMember}
             onUpdateMember={updateMember}
             onRemoveMember={removeMember}
             connected={connected}
-            haUrl={config.ha_url}
+            haUrl={getConfig().ha_url}
+            addonUrl={getAddonBaseUrl() ?? ''}
+            onDisconnectAddon={getAddonBaseUrl() ? switchConnectionMode : undefined}
             calendars={calendars}
             onEnterFocusMode={handleEnterFocusMode}
           />
+        ) : activeView === 'meals' ? (
+          <MealsView
+            weekStartsOn={settings.weekStartsOn}
+            groceryListId={settings.defaultGroceryList || 'beacon-shopping'}
+          />
         ) : activeView === 'grocery' ? (
-          <GroceryView defaultListId={settings.defaultGroceryList || undefined} mode="grocery" groceryListIds={settings.groceryListIds} />
+          <GroceryView
+            defaultListId={settings.defaultGroceryList || undefined}
+            mode="grocery"
+            groceryListIds={settings.groceryListIds}
+            grocyEnabled={settings.grocyEnabled}
+            connected={connected}
+          />
         ) : activeView === 'tasks' ? (
           <GroceryView mode="tasks" groceryListIds={settings.groceryListIds} />
         ) : activeView === 'timer' ? (
@@ -705,7 +1070,9 @@ export function App() {
           <WeatherView />
         ) : activeView === 'photos' ? (
           <PhotoFrame
-            musicPlayer={music.activePlayer}
+            intervalSeconds={settings.photoInterval}
+            photoDirectory={settings.photoDirectory}
+            musicPlayer={musicOn ? music.activePlayer : null}
             onMusicPlay={() => music.activePlayer && music.play(music.activePlayer.entity_id)}
             onMusicPause={() => music.activePlayer && music.pause(music.activePlayer.entity_id)}
             onMusicNext={() => music.activePlayer && music.next(music.activePlayer.entity_id)}
@@ -721,7 +1088,7 @@ export function App() {
                 <span className="header-family-name">{settings.familyName}</span>
                 <span className="header-separator" />
                 <span className="header-date">{format(new Date(), 'EEEE, MMMM d, yyyy', { locale: i18n.dateLocale })}</span>
-                {!connected && (
+                {!connected && !demoMode && (
                   <div className="connection-status">
                     <span className="connection-dot" />
                     {t('app.connecting')}
@@ -729,6 +1096,15 @@ export function App() {
                 )}
               </div>
               <div className="header-right">
+                {settings.magicImport && !settings.kioskMode && guest.canSee('magicImport') && (
+                  <button
+                    type="button"
+                    className="settings-btn magic-import-header-btn"
+                    onClick={() => setShowImport(true)}
+                  >
+                    {t('import.open')}
+                  </button>
+                )}
                 <Clock />
               </div>
             </header>
@@ -736,8 +1112,9 @@ export function App() {
             {/* Family filter pills — above the calendar */}
             <div className="filter-bar">
               <FamilyFilter
-                calendars={calendars}
+                calendars={screenCalendars}
                 hiddenCalendars={hiddenCalendars}
+                permanentlyHiddenCalendars={settings.permanentlyHiddenCalendars}
                 onToggle={handleToggleCalendar}
               />
             </div>
@@ -745,21 +1122,42 @@ export function App() {
             {/* Calendar Body — two-column on desktop */}
             <div className="beacon-body beacon-body--two-col">
               <div className="beacon-body-calendar">
-                <WeekCalendar
-                  events={visibleEvents}
-                  hiddenCalendars={hiddenCalendars}
-                  onEventClick={handleEventClick}
-                  onSlotClick={handleSlotClick}
-                  onEventReschedule={handleEventReschedule}
-                  onVisibleWeekChange={setVisibleWeekStart}
-                  weekStartsOn={settings.weekStartsOn}
-                />
+                {calendarLayout === 'month' ? (
+                  <MonthCalendar
+                    events={calendarEvents}
+                    hiddenCalendars={calendarsHiddenInView}
+                    onEventClick={handleEventClick}
+                    onSlotClick={handleSlotClick}
+                    allowCreate={guest.canSee('createEvents')}
+                    allowEdit={guest.canSee('editEvents')}
+                    onVisibleMonthChange={handleVisibleMonthChange}
+                    weekStartsOn={settings.weekStartsOn}
+                    calendarLayout={calendarLayout}
+                    onCalendarLayoutChange={handleCalendarLayoutChange}
+                    isDayLoaded={isDayLoaded}
+                  />
+                ) : (
+                  <WeekCalendar
+                    events={calendarEvents}
+                    hiddenCalendars={calendarsHiddenInView}
+                    onEventClick={handleEventClick}
+                    onSlotClick={handleSlotClick}
+                    onEventReschedule={guest.canSee('editEvents') ? handleEventReschedule : undefined}
+                    allowCreate={guest.canSee('createEvents')}
+                    allowEdit={guest.canSee('editEvents')}
+                    onVisibleWeekChange={setVisibleWeekStart}
+                    weekStartsOn={settings.weekStartsOn}
+                    calendarLayout={calendarLayout}
+                    onCalendarLayoutChange={handleCalendarLayoutChange}
+                  />
+                )}
               </div>
               <CalendarSidebar
-                events={visibleEvents}
+                events={calendarEvents}
                 chores={settings.choresEnabled ? chores : []}
                 completedChoreIds={completedChoreIds}
                 onToggleChore={handleToggleChore}
+                guestCheckedChoreIds={guestCheckedChoreIds}
                 todoItems={dashboardTasks.items}
                 onToggleTodo={dashboardTasks.toggleItem}
                 members={members}
@@ -769,6 +1167,7 @@ export function App() {
             {/* Omni-Add FAB */}
             <OmniAdd
               onAddEvent={handleAddEvent}
+              allowAddEvent={guest.canSee('createEvents')}
               onAddGroceryItem={() => setActiveView('grocery')}
               onAddChore={() => handleChangeView('chores')}
               onNavigateTimer={() => setActiveView('timer')}
@@ -782,13 +1181,34 @@ export function App() {
       {showModal && (
         <EventModal
           event={selectedEvent}
-          calendars={calendars}
+          calendars={screenCalendars}
           defaultCalendarId={settings.defaultCalendar}
           onSave={handleSaveEvent}
           onDelete={handleDeleteEvent}
+          allowDelete={guest.canSee('deleteEvents')}
           onClose={handleCloseModal}
           prefillDate={prefillDate}
           prefillTime={prefillTime}
+        />
+      )}
+
+      {showImport && settings.magicImport && !settings.kioskMode && (
+        <MagicImportModal
+          calendars={screenCalendars}
+          members={members}
+          guestMode={guest.active}
+          defaultCalendarId={settings.defaultCalendar}
+          defaultGroceryListId={settings.defaultGroceryList}
+          defaultTodoListId="beacon-todo"
+          defaultDurationMinutes={settings.defaultEventDuration}
+          locale={settings.locale}
+          grocyEnabled={settings.grocyEnabled}
+          useHaAgent={settings.magicImportUseHaAgent}
+          aiTaskEntityId={settings.magicImportAiTaskEntity}
+          getClient={client}
+          onCreateEvent={createEvent}
+          onClose={() => setShowImport(false)}
+          onCommitted={() => { void refetchActiveRanges(); }}
         />
       )}
 
@@ -806,30 +1226,39 @@ export function App() {
 
       {/* GroceryView is now rendered as a full view above */}
 
-      {/* Now Playing Bar — shows when music is playing, hidden in photo/music views */}
-      {activeView !== 'music' && activeView !== 'photos' && music.activePlayer?.state === 'playing' && (
-        <NowPlayingBar
-          player={music.activePlayer}
-          onPlay={() => music.play(music.activePlayer!.entity_id)}
-          onPause={() => music.pause(music.activePlayer!.entity_id)}
-          onNext={() => music.next(music.activePlayer!.entity_id)}
-          onPrevious={() => music.previous(music.activePlayer!.entity_id)}
-          onSetVolume={(v) => music.setVolume(v, music.activePlayer!.entity_id)}
-          onExpand={() => setActiveView('music')}
-        />
-      )}
+      {/* Now Playing bar — Music tab on, and a player actually playing.
+          Hidden on the Music and Photos views (Photos has its own overlay). */}
+      <PersistentNowPlaying
+        hiddenTabs={settings.hiddenTabs}
+        activeView={activeView}
+        player={music.activePlayer}
+        onPlay={() => music.play(music.activePlayer!.entity_id)}
+        onPause={() => music.pause(music.activePlayer!.entity_id)}
+        onNext={() => music.next(music.activePlayer!.entity_id)}
+        onPrevious={() => music.previous(music.activePlayer!.entity_id)}
+        onSetVolume={(v) => music.setVolume(v, music.activePlayer!.entity_id)}
+        onExpand={() => setActiveView('music')}
+      />
 
+      <IntercomCall />
       {/* Screen saver / dim mode */}
+      {nightMode}
       <ScreenSaver
         enabled={settings.screenSaverEnabled}
         dimTimeoutMin={settings.dimTimeout}
         screenSaverTimeoutMin={settings.screenSaverTimeout}
+        mode={settings.screenSaverMode}
+        photoDirectory={settings.photoDirectory}
+        photoInterval={settings.photoInterval}
+        photoTransition={settings.photoTransition}
       />
 
       {/* Demo indicator — only show outside of add-on ingress */}
-      {!connected && !isHaManaged && (
+      {!connected && !isHaManaged && !demoMode && (
         <div className="demo-badge">{t('app.demoMode')}</div>
       )}
+      {voiceControl}
+      <ToastHost />
     </div>
     </I18nContext.Provider>
   );

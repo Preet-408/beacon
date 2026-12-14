@@ -70,10 +70,12 @@ npx serve dist -l 3000 -s
 ```bash
 docker build -t beacon-dev .
 docker run -d -p 3000:3000 \
-  -e SUPERVISOR_TOKEN="..." \
-  -e HA_URL="..." \
+  -v beacon-data:/data \
+  --env-file .env \
   beacon-dev
 ```
+
+Put `HA_URL` (the Home Assistant base URL, with no `/api` path) and `HA_TOKEN` in `.env` and do not commit that file. `HA_TOKEN` is a long-lived access token from Home Assistant (Profile → Security → Long-Lived Access Tokens). The container must be able to reach `HA_URL`. See [Deployment](/docs/getting-started/deployment/#docker-standalone-deployment).
 
 ---
 
@@ -90,13 +92,13 @@ docker run -d -p 3000:3000 \
 | Icons | Lucide React | Consistent icon set, tree-shakeable |
 | Date handling | date-fns | Modular, lightweight date utilities |
 | HA Communication | WebSocket API | Real-time bidirectional communication |
-| Container | Alpine Linux + serve | Minimal image size, static file serving |
+| Container | Alpine Linux + Node.js (`server.js`) | Serves the app, proxies allowed Home Assistant calls, stores data in `/data` |
 
 ### Directory structure
 
 ```
 beacon/
-  config.yaml               # HA add-on manifest
+  config.yaml               # only HA add-on manifest (beacon/config.yaml; no root copy)
   Dockerfile                 # Multi-stage Docker build
   run.sh                     # Container entry point (runtime config injection)
   package.json               # Dependencies and scripts
@@ -113,7 +115,7 @@ beacon/
       photos.ts              # Photo, photo config types
     api/
       homeassistant.ts       # WebSocket client for HA API
-      family.ts              # Family data store (localStorage + HA sync)
+      family.ts              # Family data store (server /beacon-data, localStorage cache)
       grocy.ts               # Grocy REST API client
       anylist.ts             # AnyList REST API client
       music.ts               # Media player API (play, pause, volume, etc.)
@@ -127,7 +129,7 @@ beacon/
       useMusic.ts            # Media player state and controls
       usePhotos.ts           # Photo slideshow state
       useGrocery.ts          # Grocery list integration
-      useMealPlan.ts         # Meal plan from Grocy
+      useMealPlans.ts        # In-app meal plan and recipes
       useNotifications.ts    # Event notification system
       useTheme.ts            # Theme management and CSS property injection
     components/
@@ -146,14 +148,14 @@ beacon/
       TaskChecklist.tsx       # Dashboard task checklist
       CountdownWidget.tsx    # Dashboard countdown widget
       GroceryDrawer.tsx      # Grocery list expandable drawer
-      MealPlanBar.tsx        # Meal plan summary bar
+      MealsView.tsx          # Week meal planner
       MusicView.tsx          # Full music player view
       NowPlayingBar.tsx      # Persistent now-playing bar
       PhotoFrame.tsx         # Photo frame with slideshow
       Clock.tsx              # Mini clock for header
       WeatherWidget.tsx      # Weather popup widget
       Timer.tsx              # Timer/stopwatch component
-      ScreenSaver.tsx        # Dim mode and clock screensaver
+      ScreenSaver.tsx        # Dim mode, clock, and photo screensaver
       ThemeSelector.tsx      # Theme picker dropdown
       ThemeToggle.tsx        # Light/dark toggle (legacy)
     styles/
@@ -170,7 +172,8 @@ beacon/
       themes/
         index.ts             # Theme registry and lookup
         skylight.ts          # Skylight theme definition
-        midnight.ts          # Midnight theme definition
+        midnight.ts          # Beacon Dark theme definition (id: midnight)
+        midnight-light.ts    # Beacon Light theme definition (id: midnight-light)
         nord.ts              # Nord Ice theme definition
         dracula.ts           # Dracula theme definition
         monokai.ts           # Monokai theme definition
@@ -215,7 +218,8 @@ beacon/
                     |  |       |       |
                     +--+-------+-------+
                              |
-                    localStorage (family, chores, theme)
+          Beacon server /beacon-data (family, chores, settings)
+          + localStorage cache and per-device keys
 ```
 
 ### Component tree

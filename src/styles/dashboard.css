@@ -56,7 +56,7 @@
 }
 
 .dash-week-day-label {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -112,21 +112,25 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
+  min-width: 0;
 }
 
 .dash-topbar-left {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 16px;
+  min-width: 0;
 }
 
 .dash-topbar-time {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 48px;
   font-weight: 700;
   line-height: 1;
-  color: var(--accent);
+  color: var(--color-brand-text, var(--accent));
   font-variant-numeric: tabular-nums;
   letter-spacing: -1px;
 }
@@ -136,7 +140,7 @@
 }
 
 .dash-topbar-date {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 20px;
   font-weight: 400;
   color: var(--text-secondary);
@@ -174,7 +178,7 @@
 }
 
 .dash-topbar-weather-temp {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 24px;
   font-weight: 600;
   color: var(--text-primary);
@@ -253,11 +257,14 @@
 }
 
 .dash-member-name {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 15px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
 
 .dash-member-events {
@@ -314,12 +321,14 @@
 
 .dash-menu-item {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   gap: 10px;
   padding: 8px 10px;
   background: var(--bg-surface);
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-sm);
+  min-width: 0;
 }
 
 .dash-menu-icon {
@@ -353,7 +362,7 @@
 }
 
 .dash-sidebar-heading {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -364,7 +373,7 @@
 
 /* ─── SHARED: Section title, events list, event cards ─── */
 .dashboard-section-title {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 18px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -446,6 +455,8 @@
   gap: 4px;
   box-shadow: var(--shadow-sm);
   transition: transform 150ms ease, box-shadow 150ms ease;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .event-card:hover {
@@ -472,11 +483,13 @@
 }
 
 .event-card-title {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 15px;
   font-weight: 600;
   color: rgba(0, 0, 0, 0.85);
   line-height: 1.3;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .event-card-time {
@@ -548,7 +561,7 @@
   align-items: center;
   justify-content: center;
   transition: all 200ms ease;
-  color: white;
+  color: var(--color-on-accent, #fff);
 }
 
 .task-checkbox--checked .task-checkbox-box {
@@ -701,6 +714,23 @@
   .dash-family-grid {
     grid-template-columns: 1fr;
     gap: 12px;
+    /* Stacked rows used to share a fixed-height slice of the viewport.
+       .dash-member-events is a flex item (flex: 1 → basis 0%, shrink 1)
+       with min-height: 0 and overflow-y: auto, so each slice collapsed
+       the list to a few pixels and clipped the cards to colored strips.
+       Size every column to its cards and let .dashboard scroll. */
+    height: auto;
+  }
+
+  .dash-main,
+  .dash-member-col {
+    min-height: auto;
+  }
+
+  .dash-member-events {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
   }
 
   .dash-member-header {
@@ -712,6 +742,18 @@
     border-top: 1px solid var(--border-subtle);
     padding-left: 0;
     padding-top: 16px;
+    /* Same squeeze as the event list: min-height 0 plus overflow-y auto
+       lets this grid item shrink to a strip once the stacked cards take
+       the viewport. Keep the menu and tasks at content height. */
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .dash-sidebar .task-checklist,
+  .dash-sidebar .task-groups {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
   }
 
   .dashboard-events-scroll {
@@ -963,10 +1005,33 @@
 }
 
 .dash-ha-card-state {
-  font-family: var(--font-display);
+  font-family: var(--font-family-heading);
   font-size: 24px;
   font-weight: 600;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.dash-ha-card,
+.dash-sidebar-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dash-ha-toggle-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.dashboard-section-title,
+.dash-sidebar-heading,
+.dash-ha-card-subtitle {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .dash-ha-card-unit {
@@ -974,6 +1039,70 @@
   font-weight: 400;
   color: var(--text-muted);
   margin-left: 4px;
+}
+
+.dash-home-sensor-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+
+.dash-home-sensor-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dash-home-sensor-icon {
+  width: 1.5em;
+  text-align: center;
+  font-size: 20px;
+  flex: none;
+}
+
+.dash-home-sensor-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-home-sensor-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  flex: none;
+}
+
+.dash-home-sensor-status {
+  color: var(--text-muted);
+  font-style: italic;
+  font-weight: 500;
+  flex: none;
+  text-align: right;
+}
+
+.dash-home-sensor-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.dash-home-sensor-edit-fields {
+  display: flex;
+  gap: 8px;
+}
+
+.dash-home-sensor-edit-fields .settings-input {
+  flex: 1;
+  min-width: 0;
 }
 
 .dash-ha-entities-list {
@@ -986,22 +1115,32 @@
 .dash-ha-entities-item {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
   font-size: 13px;
 }
 
 .dash-ha-entities-name {
   color: var(--text-secondary);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dash-ha-entities-state {
   font-weight: 600;
   color: var(--text-primary);
+  flex-shrink: 0;
 }
 
 .dash-ha-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--border, #e5e5e5);
@@ -1045,6 +1184,7 @@
 
 .dash-ha-toggle--on .dash-ha-toggle-switch::after {
   transform: translateX(16px);
+  background: var(--color-on-accent, #fff);
 }
 
 /* ─── Card sizing (sidebar cards only — see renderSizedCard) ───
@@ -1161,7 +1301,7 @@
 .dash-view-tab--active .dash-view-tab-btn {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--bg-surface, #fff);
+  color: var(--color-on-accent, var(--bg-surface, #fff));
 }
 
 .dash-view-tab-icon {

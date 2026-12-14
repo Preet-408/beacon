@@ -10,7 +10,7 @@ Found something broken? Please [open an issue](https://github.com/asachs01/beaco
 
 ### Suggesting Features
 
-Have an idea that would make Beacon better for your family? [Open a feature request](https://github.com/asachs01/beacon/issues/new?template=feature_request.md). We'd love to hear how you use Beacon and what would make it more useful.
+Have an idea that would make Beacon better for your family? [Start a discussion in Ideas](https://github.com/asachs01/beacon/discussions/categories/ideas). We'd love to hear how you use Beacon and what would make it more useful.
 
 ### Submitting Changes
 
@@ -20,6 +20,10 @@ Have an idea that would make Beacon better for your family? [Open a feature requ
 4. **Test** your changes locally
 5. **Commit** with a clear message (see commit conventions below)
 6. **Push** to your fork and open a **Pull Request**
+
+### Using a coding agent?
+
+If you work with a coding agent such as Codex, Cursor or Claude Code, point it at [AGENTS.md](AGENTS.md). It lists the real build, test and sync commands and links to [CLAUDE.md](CLAUDE.md), the engineering guide.
 
 ## Development Setup
 
@@ -39,6 +43,19 @@ npm run build
 ```
 
 The built files land in the `dist/` directory.
+
+## Docs site URL
+
+The public docs site is built from `docs-site/` and is served at `https://beaconfamily.app`. Its origin is `SITE_URL`, read by `docs-site/site.config.mjs`. When the variable is unset, the build uses `https://beaconfamily.app`. Astro's `site`, canonical links, Open Graph and Twitter URLs, JSON-LD, the sitemap, `robots.txt`, and `llms.txt` / `llms-full.txt` all use that value.
+
+To switch domains:
+
+1. Set `SITE_URL` to the new origin with no trailing slash, for example `https://docs.example.org`.
+2. Set the same value as a GitHub repository variable named `SITE_URL` (Settings → Secrets and variables → Actions → Variables). The docs are built and published to Cloudflare Pages by `.github/workflows/deploy-docs-cloudflare.yml`, which passes that variable into the build. Leave it empty to keep the default.
+3. When the new domain is permanent, change `DEFAULT_SITE_URL` in `docs-site/site.config.mjs`. That is the only line in the docs site that should contain the host.
+4. Keep the product summary in `docs-site/llms/preamble.txt` and the getting-help links in `docs-site/llms/footer.txt`. Write docs links with the `__SITE_URL__` token. The build substitutes `SITE_URL` and appends a page index generated from the content collection. Do not paste the host into those files, and do not hand-maintain the page list.
+
+From `docs-site/`, run `npm test`, then `npm run build`, then `npm run check:urls` and `npm run check:markdown` with the same `SITE_URL` the build used. The URL check fails if canonical links, `og:url`, `og:image`, sitemap entries, `robots.txt`, JSON-LD site URLs, or the llms files disagree with it. The markdown check fails if a page has no `.md` twin or is missing from `llms.txt`.
 
 ## Code Style
 
@@ -87,10 +104,13 @@ Prefixes:
 - `feat:` -- A new feature
 - `fix:` -- A bug fix
 - `docs:` -- Documentation changes
+- `ci:` -- CI and workflow changes only
 - `chore:` -- Maintenance (dependencies, build config, etc.)
 - `refactor:` -- Code changes that don't add features or fix bugs
 - `style:` -- Formatting, missing semicolons, etc.
 - `test:` -- Adding or updating tests
+
+Releases are automatic. semantic-release reads the commits merged to `main` with its default rules: `feat:` cuts a minor release, `fix:` and `perf:` cut a patch release, a revert commit cuts a patch release, and a `BREAKING CHANGE:` footer cuts a major release. `docs:`, `ci:`, `chore:`, `refactor:`, `style:` and `test:` don't cut a release on their own. A squash merge can use the PR title as the commit message, so give the PR title one of these prefixes too.
 
 ## Issue and PR Templates
 
@@ -102,6 +122,6 @@ This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.
 
 ## Questions?
 
-Not sure about something? Feel free to [open a discussion](https://github.com/asachs01/beacon/discussions) or comment on an existing issue. There are no dumb questions here.
+Not sure about something? Ask in [Discussions Q&A](https://github.com/asachs01/beacon/discussions/categories/q-a). Feature ideas go to [Ideas](https://github.com/asachs01/beacon/discussions/categories/ideas), and you can share photos in [Show your setup](https://github.com/asachs01/beacon/discussions/categories/show-your-setup). Bug reports still go in [GitHub issues](https://github.com/asachs01/beacon/issues/new?template=bug_report.md). There are no dumb questions here.
 
 Thanks again for helping make Beacon better for families everywhere!

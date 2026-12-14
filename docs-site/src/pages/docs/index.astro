@@ -1,0 +1,36 @@
+---
+import DocsLayout from '@/layouts/DocsLayout.astro';
+import { docsHub } from '@/lib/docs-hub.mjs';
+import { getDocsSections } from '@/lib/docs-sections';
+
+// Built from the docs content collection, so a new page shows up here as
+// soon as it is added. The section folders (/docs/features/ and so on) 301
+// here; see docs-site/redirects.config.mjs.
+const sections = await getDocsSections();
+---
+
+<DocsLayout
+  title={docsHub.title}
+  description={docsHub.description}
+  editPath="docs-site/src/pages/docs/index.astro"
+>
+  <h1>{docsHub.title}</h1>
+  <p>
+    {docsHub.before}<a href={docsHub.welcomeHref}>{docsHub.welcomeLabel}</a>{docsHub.mid}<a href={docsHub.installHref}>{docsHub.installLabel}</a>{docsHub.after}
+  </p>
+
+  {sections.map((section) => (
+    <section id={section.key} class="docs-hub-section">
+      <h2>{section.label}</h2>
+      {section.blurb && <p>{section.blurb}</p>}
+      <ul>
+        {section.children.map((item) => (
+          <li>
+            <a href={item.href}>{item.label}</a>
+            {item.description && <> — {item.description}</>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</DocsLayout>

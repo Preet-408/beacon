@@ -1,0 +1,145 @@
+---
+title: "Pairing a device"
+description: "How to pair a tablet, browser, or phone with Beacon once, find the pairing code, revoke a device, and what to do if pairing is locked."
+order: 5.5
+---
+
+# Pairing a device
+
+This needs Beacon **1.54.0** or later.
+
+Pairing tells Beacon, once, that a screen is one of yours. After that, the screen stays paired and you don't enter anything again.
+
+## Who needs to pair
+
+Pair a device if it opens Beacon directly on Beacon's own address and port:
+
+- A **Docker or standalone** install, for example `http://YOUR_DOCKER_HOST:3000`
+- A Home Assistant add-on where you **mapped the dashboard port** (`3000/tcp`), see [below](#open-the-add-on-without-a-home-assistant-login)
+- The **Android app** when you choose **I run the Beacon add-on** (Beacon 1.59.0 or later on both the app and the add-on), see [Connect to the Beacon add-on](/docs/getting-started/android/#connect-to-the-beacon-add-on)
+
+In **Connect directly to Home Assistant** mode, the Android app talks to Home Assistant itself and never pairs.
+
+You don't need to pair if you open Beacon from the **Home Assistant sidebar** (ingress). It sits behind your Home Assistant login, so Beacon trusts it. The add-on doesn't publish a port by default, so most add-on setups never see the pairing screen. A wall tablet that loads Beacon through your Home Assistant address, including a Fully Kiosk Browser pointed at the ingress URL, doesn't pair either.
+
+:::note
+After you update, a wall tablet that opens Beacon directly on its port shows the pairing screen once. Pair it and it carries on as before. Tablets that open Beacon through the Home Assistant sidebar are not affected.
+:::
+
+From Beacon **1.54.2**, anything that isn't on Beacon's short public list needs a paired device or an [access token](#access-tokens-for-automations). The public list is just what the pairing screen needs to load. Opening Beacon from the Home Assistant sidebar still works without pairing, and automations that send `beacon_token` keep working.
+
+## Open the add-on without a Home Assistant login
+
+Family members who shouldn't have a Home Assistant account, such as kids on their own phones, can use Beacon's pairing instead of Home Assistant's login:
+
+1. Open **Settings → Add-ons → Beacon → Configuration** and find **Network**.
+2. Next to `3000/tcp`, enter a host port, for example `3000`, and choose **Save**. Restart the add-on.
+3. On the phone, open `http://YOUR_HA_IP:3000` (or `http://homeassistant.local:3000`) in the browser.
+4. Enter a family PIN or the pairing code. The phone stays paired until you choose **Revoke** in **Settings → Devices**.
+
+From Beacon 1.59.0, the Android app can use the same address and pairing instead of the browser. See [Connect to the Beacon add-on](/docs/getting-started/android/#connect-to-the-beacon-add-on).
+
+If you don't see `3000/tcp` under **Network**, update Beacon first. Leave the field empty to keep the port closed, which is the default.
+
+Everything past the pairing screen on the mapped port needs a paired device or an access token. Only Home Assistant's own ingress proxy skips pairing, and Beacon checks that by the connection's address, not by headers. A paired phone can do anything in Beacon that the wall tablet can, so pair only devices you'd trust with the wall display. Keep the port on your home network and don't forward it to the internet.
+
+## How to pair
+
+1. Open Beacon on the new device. The **Pair this device** screen appears.
+2. Enter a **family PIN** or the **6-digit pairing code** under **Family PIN or pairing code**.
+3. Optionally give the device a name under **Name for this device**, such as "Kitchen tablet". That's the name you'll see when you manage devices later.
+4. Choose **Pair this device**.
+
+If you get it wrong, the screen says **That PIN or code did not match.** Too many wrong tries lock pairing for a while, and the screen shows when you can try again: **Too many tries. Try again in N min.** See [If pairing is locked](#if-pairing-is-locked).
+
+From Beacon **1.54.4**, family PINs are saved only as hashes, and pairing checks the PIN you type against them on the server. Pairing with a family PIN or the pairing code works the same as before.
+
+### Where to find the pairing code
+
+- **In the log.** Beacon prints `Beacon pairing code: NNNNNN` each time it starts. For the add-on, open **Settings → Add-ons → Beacon → Log**. For Docker, run `docker logs beacon` (use your container's name).
+- **On a screen that's already paired.** Open **Settings → Devices**. The code is shown under **Pairing code**.
+
+### Rotate the pairing code
+
+From Beacon **1.54.2**, open **Settings → Devices** and choose **Rotate pairing code** under **Pairing code**. Beacon asks you to confirm: the current code stops working immediately, and paired devices and access tokens stay signed in. Once it's done, Beacon shows the new code and says **The pairing code was updated. The previous code no longer works.** Rotate it after a guest has seen the code, or any time you're not sure who has it. Rotating doesn't sign anyone out: to disconnect a device that's already paired, [revoke it](#see-paired-devices-and-revoke-one).
+
+## What an unpaired device can see
+
+Before a device pairs, Beacon still sends it the small setup file (`runtime-config.js`) that the pairing screen needs to load. Anyone who can reach Beacon's port can read it. From Beacon **1.54.3** it holds only:
+
+- Your **family name**
+- The **theme**
+- Whether **auto dark mode** is on
+
+That's the same on every install type. The rest of Beacon's settings, such as the Home Assistant address, the weather entity and the photo folder, load only after the device pairs (or through the Home Assistant sidebar panel, or with an [access token](#access-tokens-for-automations)). An unpaired device that asks for them gets turned away.
+
+It never holds a Home Assistant token or an access token, and it doesn't include your family's data, such as calendars, chores, lists or photos. Those need a paired device. Keeping Beacon's port on your home network keeps even this small file private.
+
+:::note[Before 1.54.3]
+Versions 1.54.0 to 1.54.2 also put Beacon's Home Assistant address (standalone and Docker installs) and more display settings in this file, including the weather entity, photo folder, photo interval, screen saver timeout and whether settings are saved in the browser. Update to 1.54.3 or later to keep those private.
+:::
+
+## Each device pairs once
+
+A browser stays paired until you revoke it.
+
+## See paired devices and revoke one
+
+Open **Settings → Devices**. Under **Paired devices**, each device is listed with when it was last seen, and your current screen is marked **This device**.
+
+Choose **Revoke** next to a device to sign it out. It takes effect immediately, including for a screen that's open right now, and that screen goes back to **Pair this device**. To use it again, pair it again.
+
+Revoke a device when you sell a tablet, lose a phone, or just aren't sure what it is. Choose **Rotate pairing code** as well if you think someone you didn't intend has the code.
+
+## Access tokens for automations
+
+This needs Beacon **1.54.1** or later.
+
+Home Assistant automations and `curl` are not a screen, so they do not pair with a PIN. The header Beacon receives is `Authorization: Bearer <token>`. Rest commands send it as `Authorization: !secret beacon_token`.
+
+From Beacon 1.54.10, Beacon does not edit Home Assistant's config. Open **Settings → Voice**. The automation token is hidden until you choose **Show**. **Copy YAML line** copies the exact line for `secrets.yaml`:
+
+```yaml
+beacon_token: "Bearer <token>"
+```
+
+Paste that line into `secrets.yaml` before you restart Home Assistant. A missing secret makes Home Assistant refuse to load the configuration. The token is shown only to a signed-in or paired session, and it is not in the public `runtime-config.js` file. **Revoke** under **Settings → Devices** turns it off. The next visit to **Settings → Voice** creates a new line, so paste that line and restart Home Assistant again.
+
+The same screen downloads the English and German sentence files and the intent handlers. Copy each file to the same path inside your Home Assistant config folder (the folder that holds `configuration.yaml`):
+
+- `custom_sentences/en/beacon.yaml`
+- `custom_sentences/de/beacon.yaml`
+- `custom_intents/beacon.yaml`
+
+When `configuration.yaml` has no `intent_script` key, add the line shown on that screen: `intent_script: !include_dir_merge_named custom_intents`. Restart Home Assistant, or reload conversation, after the sentence files are in place. A new `rest_command` or `intent_script` still needs a full restart.
+
+You can also create a separate token under **Settings → Devices → Create access token**. Copy that one immediately. Beacon stores only a hash for those tokens and will not show them again.
+
+## If pairing is locked
+
+Beacon slows down wrong guesses so a PIN or code can't be guessed:
+
+- Each wrong attempt on the same try makes the next one wait longer (1, 2, 4, then 8 seconds). Beacon sets a cookie named `beacon_pair_attempt` so this fast limit follows that browser, not only the address. The value is a random id, not a secret.
+- The **5th** wrong attempt on that cookie locks pairing for **15 minutes**. The screen says **Too many tries. Try again in N min.** Locking again makes the wait longer: 30 minutes, then 60, and so on, up to 24 hours.
+- The same address is also limited to **30** wrong attempts per hour, even if that cookie is cleared or replaced. That lock uses the same increasing waits. Clearing the cookie cannot guess a 4-digit PIN.
+- A correct PIN or code is refused while either lock is on. A correct code does not erase the hourly count for that address.
+- Across every address, Beacon allows at most 30 attempts per minute, and **20** wrong attempts pause pairing for everyone. That pause also grows: 15 minutes, then 30, then 60, up to 24 hours.
+
+Beacon notes each lockout in its log (**Settings → Add-ons → Beacon → Log** or `docker logs`), with the address and when it ends. The attempt-cookie value is not written there.
+
+If Beacon sits behind a [reverse proxy](/docs/getting-started/deployment/#reverse-proxy-setup), Beacon sees the proxy's address for every device. The 5-try lock follows `beacon_pair_attempt`, so one screen's mistakes do not lock the others. Clearing the cookie still counts toward the 30-per-hour limit on that shared address.
+
+### PIN checks have their own limit
+
+From Beacon **1.54.4**, family PIN prompts outside pairing (kiosk navigation, Kid Display, leaving guest mode, and Magic Import) use the same limits as above, but they're counted separately from pairing. Wrong PINs on those prompts don't lock pairing, and wrong pairing attempts don't lock those prompts. Because the count follows each screen's `beacon_pair_attempt` cookie, one screen behind a shared address doesn't lock PIN checks on another. While a lock is on, a correct PIN is refused there too. The log line starts with `[beacon] pin check lockout`.
+
+## `HA_BROWSER_TOKEN` is no longer used
+
+Older setups could set `HA_BROWSER_TOKEN`. From Beacon **1.54.0**, the browser goes through Beacon's server instead, and the variable is ignored. If it's still set, Beacon logs a deprecation warning at startup and does nothing with the value. Remove it from your configuration. Your Home Assistant token (`HA_TOKEN`, or the add-on's `ha_token` option) stays on the server and is not changed. See [Configuration](/docs/customization/configuration/).
+
+## Related
+
+- [Installation](/docs/getting-started/installation/)
+- [Deployment](/docs/getting-started/deployment/)
+- [Kid Display](/docs/features/kid-display/)
+- [Why is Beacon asking me to pair this device?](/docs/reference/faq/#why-is-beacon-asking-me-to-pair-this-device)

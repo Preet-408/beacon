@@ -1,0 +1,460 @@
+/**
+ * One Call or Pop In between two paired screens.
+ *
+ * A normal Call keeps the camera and microphone closed until this screen
+ * places the call and the other screen answers, or this screen taps Answer.
+ * A Pop In the add-on already accepted plays a chime on the receiving screen
+ * and sends that screen's camera blurred for about three seconds. The blur
+ * is applied before any frame leaves the device. The callee can hang up
+ * during that preview. Video is requested only when this screen's camera is on.
+ * A kid screen, or a screen with the camera off, cannot start a Pop In.
+ */
+
+import { reduceCall, signalToEvent, initialCallState, type CallState } from './call-state';
+import { callMediaConstraints, outboundIceAllowed, sanitizeStunUrls } from './ice';
+import type { IceCandidateSignal, IntercomServerMessage } from './messages';
+import { cameraIsLive, openOutgoingPreview, playPopInChime, POP_IN_PREVIEW_MS, type OutgoingPreview } from './pop-in-preview';
+
+function outgoingCarrier(tracks: MediaStreamTrack[], fallback: MediaStream): MediaStream {
+  if (typeof MediaStream !== 'function') return fallback;
+  try {
+    const stream = new MediaStream();
+    for (const track of tracks) stream.addTrack(track);
+    return stream;
+  } catch {
+    return fallback;
+  }
+}
+
+export interface CallPeer {
+  addStream(stream: MediaStream): void;
+  addTrack(track: MediaStreamTrack, stream: MediaStream): void;
+  replaceTrack(track: MediaStreamTrack): Promise<void>;
+  createOffer(): Promise<string>;
+  createAnswer(): Promise<string>;
+  setRemoteDescription(type: 'offer' | 'answer', sdp: string): Promise<void>;
+  addIceCandidate(candidate: IceCandidateSignal): Promise<void>;
+  onIceCandidate(handler: (candidate: IceCandidateSignal) => void): void;
+  onRemoteStream(handler: (stream: MediaStream) => void): void;
+  close(): void;
+}
+
+export interface CallTransport {
+  invite(callId: string, targetDeviceId: string, dropIn: boolean): boolean;
+  accept(callId: string): boolean;
+  decline(callId: string): boolean;
+  hangup(callId: string): boolean;
+  offer(callId: string, sdp: string): boolean;
+  answer(callId: string, sdp: string): boolean;
+  ice(callId: string, candidate: IceCandidateSignal): boolean;
+}
+
+export interface CallSnapshot {
+  state: CallState;
+  peerLabel: string;
+  cameraEnabled: boolean;
+  kid: boolean;
+  muted: boolean;
+  localStream: MediaStream | null;
+  remoteStream: MediaStream | null;
+  /** Receiving a Pop In, before this screen's camera is sent clear. */
+  receivingPopIn: boolean;
+  /** This screen is transmitting video. */
+  cameraLive: boolean;
+  mediaError: boolean;
+}
+
+export interface CallController {
+  snapshot(): CallSnapshot;
+  place(targetDeviceId: string, label: string, popIn?: boolean): void;
+  answer(): void;
+  decline(): void;
+  hangup(): void;
+  dismiss(): void;
+  toggleMute(): void;
+  onSignal(message: IntercomServerMessage): void;
+}
+
+export function createCallController(options: {
+  transport: CallTransport;
+  getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>;
+  createPeer: (stunUrls: readonly string[]) => CallPeer;
+  newCallId: () => string;
+  onChange?: (snapshot: CallSnapshot) => void;
+  schedule?: (fn: () => void, ms: number) => void;
+  playChime?: () => void;
+  openOutgoingPreview?: (camera: MediaStreamTrack) => OutgoingPreview;
+}): CallController {
+  const schedule = options.schedule ?? ((fn, ms) => {
+    setTimeout(fn, ms);
+  });
+  const playChime = options.playChime ?? playPopInChime;
+  let state = initialCallState();
+  let peerLabel = '';
+  let cameraEnabled = false;
+  let kid = false;
+  let allowReflexive = false;
+  let stunUrls: readonly string[] = [];
+  let localDeviceId = '';
+  let muted = false;
+  let localStream: MediaStream | null = null;
+  let remoteStream: MediaStream | null = null;
+  let receivingPopIn = false;
+  let previewRevealed = false;
+  let previewArmed = false;
+  let mediaError = false;
+  let peer: CallPeer | null = null;
+  let pendingOffer: string | null = null;
+  let pendingIce: IceCandidateSignal[] = [];
+  let remoteSet = false;
+  let serverAlreadyOpen = false;
+  let opening: Promise<void> | null = null;
+  let openingToken: object | null = null;
+  let outgoing: OutgoingPreview | null = null;
+
+  function snapshot(): CallSnapshot {
+    return {
+      state,
+      peerLabel,
+      cameraEnabled,
+      kid,
+      muted,
+      localStream,
+      remoteStream,
+      receivingPopIn,
+      cameraLive: cameraIsLive(localStream, cameraEnabled),
+      mediaError,
+    };
+  }
+
+  function publish() {
+    options.onChange?.(snapshot());
+  }
+
+  function stopMedia() {
+    previewRevealed = true;
+    receivingPopIn = false;
+    previewArmed = false;
+    const held = outgoing;
+    outgoing = null;
+    held?.stop();
+    peer?.close();
+    peer = null;
+    localStream?.getTracks().forEach((track) => track.stop());
+    localStream = null;
+    remoteStream = null;
+    pendingOffer = null;
+    pendingIce = [];
+    remoteSet = false;
+    opening = null;
+    openingToken = null;
+  }
+
+  function iceAllowed(candidate: IceCandidateSignal): boolean {
+    return outboundIceAllowed(candidate.candidate, allowReflexive);
+  }
+
+  async function flushIce() {
+    if (!peer || !remoteSet) return;
+    const queued = pendingIce;
+    pendingIce = [];
+    for (const candidate of queued) {
+      if (!iceAllowed(candidate)) continue;
+      await peer.addIceCandidate(candidate);
+    }
+  }
+
+  function armOutgoingPreview(callId: string) {
+    if (previewArmed) return;
+    previewArmed = true;
+    schedule(() => revealOutgoing(callId), POP_IN_PREVIEW_MS);
+  }
+
+  function previewStillOpen(callId: string) {
+    return state.callId === callId
+      && state.phase !== 'ended'
+      && state.phase !== 'idle'
+      && !previewRevealed;
+  }
+
+  async function revealOutgoing(callId: string) {
+    if (!previewStillOpen(callId)) return;
+    const held = outgoing;
+    const sender = peer;
+    previewRevealed = true;
+    receivingPopIn = false;
+    outgoing = null;
+    if (held && sender) {
+      try {
+        if (held.mode === 'canvas') {
+          await sender.replaceTrack(held.camera);
+          if (state.callId !== callId || state.phase === 'ended' || state.phase === 'idle') {
+            held.stop();
+            return;
+          }
+          held.releasePreview();
+        } else {
+          held.camera.enabled = true;
+        }
+      } catch {
+        outgoing = held;
+        previewRevealed = false;
+        receivingPopIn = true;
+      }
+    }
+    publish();
+  }
+
+  function holdRemote(streamIn: MediaStream) {
+    remoteStream = streamIn;
+    publish();
+  }
+
+  async function ensureMedia() {
+    if (peer || state.phase === 'ended' || state.phase === 'idle') return;
+    if (opening) {
+      await opening;
+      return;
+    }
+    const token = {};
+    openingToken = token;
+    const run = (async () => {
+      const stream = await options.getUserMedia(callMediaConstraints(cameraEnabled));
+      if (openingToken !== token || state.phase === 'ended' || state.phase === 'idle') {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      localStream = stream;
+      if (!cameraEnabled) {
+        stream.getVideoTracks().forEach((track) => {
+          track.stop();
+        });
+      }
+      const next = options.createPeer(stunUrls);
+      next.onIceCandidate((candidate) => {
+        if (!state.callId || !iceAllowed(candidate)) return;
+        options.transport.ice(state.callId, candidate);
+      });
+      next.onRemoteStream((streamIn) => {
+        holdRemote(streamIn);
+      });
+      const camera = cameraEnabled ? stream.getVideoTracks()[0] : undefined;
+      if (receivingPopIn && camera) {
+        const preview = (options.openOutgoingPreview ?? openOutgoingPreview)(camera);
+        outgoing = preview;
+        const sending = [...stream.getAudioTracks(), preview.track];
+        const carrier = outgoingCarrier(sending, stream);
+        for (const track of sending) next.addTrack(track, carrier);
+        if (state.callId) armOutgoingPreview(state.callId);
+      } else {
+        next.addStream(stream);
+        if (receivingPopIn && state.callId) armOutgoingPreview(state.callId);
+      }
+      peer = next;
+      publish();
+    })();
+    opening = run;
+    try {
+      await run;
+    } finally {
+      if (opening === run) opening = null;
+    }
+  }
+
+  function failMedia() {
+    if (state.callId && state.phase !== 'idle' && state.phase !== 'ended') {
+      options.transport.hangup(state.callId);
+      state = reduceCall(state, { type: 'hangup', callId: state.callId });
+    }
+    stopMedia();
+    mediaError = true;
+    publish();
+  }
+
+  async function sendOffer() {
+    try {
+      await ensureMedia();
+      if (!peer || !state.callId) return;
+      const sdp = await peer.createOffer();
+      options.transport.offer(state.callId, sdp);
+    } catch {
+      failMedia();
+    }
+  }
+
+  async function sendAnswer(sdp: string) {
+    try {
+      await ensureMedia();
+      if (!peer || !state.callId) return;
+      await peer.setRemoteDescription('offer', sdp);
+      remoteSet = true;
+      await flushIce();
+      const answer = await peer.createAnswer();
+      options.transport.answer(state.callId, answer);
+      if (state.phase === 'connecting') {
+        state = reduceCall(state, { type: 'answer', callId: state.callId });
+        publish();
+      }
+    } catch {
+      failMedia();
+    }
+  }
+
+  function onSignal(message: IntercomServerMessage) {
+    if (message.type === 'hello') {
+      localDeviceId = message.deviceId;
+      stunUrls = sanitizeStunUrls(message.stunUrls);
+      allowReflexive = stunUrls.length > 0;
+      cameraEnabled = message.screen?.cameraEnabled === true;
+      kid = message.screen?.kid === true;
+      if (!cameraEnabled && localStream) {
+        localStream.getVideoTracks().forEach((track) => {
+          track.enabled = false;
+          track.stop();
+        });
+      }
+      publish();
+      return;
+    }
+
+    if (message.type === 'invite') {
+      serverAlreadyOpen = message.dropIn === true;
+      peerLabel = message.fromLabel;
+      const event = signalToEvent(
+        message.dropIn === true ? message : { ...message, dropIn: false },
+        localDeviceId,
+      );
+      if (!event) return;
+      state = reduceCall(state, event);
+      mediaError = false;
+      if (message.dropIn === true && state.phase === 'connecting') {
+        receivingPopIn = true;
+        previewRevealed = false;
+        previewArmed = false;
+        remoteStream = null;
+        try {
+          playChime();
+        } catch {
+          /* The preview still runs when the chime cannot play. */
+        }
+        publish();
+        void ensureMedia().catch(() => failMedia());
+        return;
+      }
+      publish();
+      return;
+    }
+
+    if (message.type === 'offer') {
+      if (state.phase === 'ringing') {
+        pendingOffer = message.sdp;
+        return;
+      }
+      if (state.phase === 'connecting' || state.phase === 'in-call') {
+        void sendAnswer(message.sdp);
+      }
+      return;
+    }
+
+    if (message.type === 'answer') {
+      if (!peer || !state.callId) return;
+      void peer.setRemoteDescription('answer', message.sdp).then(async () => {
+        remoteSet = true;
+        await flushIce();
+      }).catch(() => failMedia());
+      const event = signalToEvent(message, localDeviceId);
+      if (event) state = reduceCall(state, event);
+      publish();
+      return;
+    }
+
+    if (message.type === 'ice') {
+      if (!iceAllowed(message.candidate)) return;
+      if (!peer || !remoteSet) {
+        pendingIce.push(message.candidate);
+        return;
+      }
+      void peer.addIceCandidate(message.candidate).catch(() => { /* candidate can be stale */ });
+      return;
+    }
+
+    const event = signalToEvent(message, localDeviceId);
+    if (!event) return;
+    const previous = state.phase;
+    state = reduceCall(state, event);
+    if (message.type === 'accept' && state.role === 'caller' && state.phase === 'connecting' && previous === 'ringing') {
+      publish();
+      void sendOffer();
+      return;
+    }
+    if (state.phase === 'ended') stopMedia();
+    publish();
+  }
+
+  return {
+    snapshot,
+    place(targetDeviceId, label, popIn = false) {
+      if (state.phase !== 'idle' && state.phase !== 'ended') return;
+      if (popIn && (kid || !cameraEnabled)) return;
+      if (state.phase === 'ended') state = initialCallState();
+      const callId = options.newCallId();
+      const dropIn = popIn === true;
+      state = reduceCall(state, { type: 'start', callId, peerDeviceId: targetDeviceId, dropIn });
+      peerLabel = label;
+      serverAlreadyOpen = false;
+      receivingPopIn = false;
+      previewRevealed = false;
+      previewArmed = false;
+      mediaError = false;
+      options.transport.invite(callId, targetDeviceId, dropIn);
+      publish();
+    },
+    answer() {
+      if (state.phase !== 'ringing' || state.role !== 'callee' || !state.callId) return;
+      if (!serverAlreadyOpen) options.transport.accept(state.callId);
+      state = reduceCall(state, { type: 'accept', callId: state.callId });
+      publish();
+      const sdp = pendingOffer;
+      pendingOffer = null;
+      if (sdp) void sendAnswer(sdp);
+      else void ensureMedia().catch(() => failMedia());
+    },
+    decline() {
+      if (state.phase !== 'ringing' || state.role !== 'callee' || !state.callId) return;
+      if (serverAlreadyOpen) options.transport.hangup(state.callId);
+      else options.transport.decline(state.callId);
+      state = reduceCall(state, {
+        type: serverAlreadyOpen ? 'hangup' : 'decline',
+        callId: state.callId,
+      });
+      stopMedia();
+      publish();
+    },
+    hangup() {
+      if (!state.callId || state.phase === 'idle' || state.phase === 'ended') return;
+      options.transport.hangup(state.callId);
+      state = reduceCall(state, { type: 'hangup', callId: state.callId });
+      stopMedia();
+      publish();
+    },
+    dismiss() {
+      if (state.phase !== 'ended') return;
+      state = reduceCall(state, { type: 'reset' });
+      mediaError = false;
+      peerLabel = '';
+      receivingPopIn = false;
+      previewRevealed = false;
+      previewArmed = false;
+      publish();
+    },
+    toggleMute() {
+      if (!localStream) return;
+      muted = !muted;
+      localStream.getAudioTracks().forEach((track) => {
+        track.enabled = !muted;
+      });
+      publish();
+    },
+    onSignal,
+  };
+}

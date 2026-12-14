@@ -10,33 +10,59 @@ interface UsePhotosReturn {
   setActive: (active: boolean) => void;
   photoCount: number;
   currentIndex: number;
+  /** True until the first load settles. A later reload keeps the previous photos. */
+  loading: boolean;
+  /** Set when a load throws. Photos already on screen stay until a load succeeds. */
+  error: Error | null;
 }
 
 const DEFAULT_INTERVAL = 30; // seconds
+/** Home Assistant's signed media URLs expire after 24 hours; reload well before. */
+const RELOAD_MS = 6 * 60 * 60 * 1000;
 
 export function usePhotos(
-  sources: PhotoSource[] = ['ha_media', 'local'],
+  sources: PhotoSource[] = ['ha_media', 'local', 'google_photos'],
   intervalSeconds: number = DEFAULT_INTERVAL,
+  photoDirectory?: string,
 ): UsePhotosReturn {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isActive, setActive] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const preloadRef = useRef<HTMLImageElement | null>(null);
 
-  // Load photos on mount
+  // Load photos on mount, then reload so signed URLs never go stale on a wall display.
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
 
-    getPhotos(sources).then((result) => {
-      if (!cancelled) {
+    const load = (reset: boolean) => {
+      getPhotos(sources, photoDirectory).then((result) => {
+        if (cancelled) return;
+        setError(null);
         setPhotos(result);
-        setCurrentIndex(0);
-      }
-    }).catch(console.error);
+        setLoading(false);
+        if (reset) setCurrentIndex(0);
+        else setCurrentIndex((prev) => (result.length > 0 ? prev % result.length : 0));
+      }).catch((err: unknown) => {
+        if (cancelled) return;
+        console.error(err);
+        setError(err instanceof Error ? err : new Error('Failed to load photos'));
+        setLoading(false);
+      });
+    };
+    load(true);
+    const reload = setInterval(() => load(false), RELOAD_MS);
 
-    return () => { cancelled = true; };
-  }, [sources.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      cancelled = true;
+      clearInterval(reload);
+      releasePreload(preloadRef.current);
+      preloadRef.current = null;
+    };
+  }, [sources.join(','), photoDirectory]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Preload the next photo for smooth transitions
   useEffect(() => {
@@ -45,6 +71,10 @@ export function usePhotos(
     const img = new Image();
     img.src = photos[nextIdx].url;
     preloadRef.current = img;
+    return () => {
+      releasePreload(img);
+      if (preloadRef.current === img) preloadRef.current = null;
+    };
   }, [currentIndex, photos]);
 
   // Auto-cycle timer
@@ -83,5 +113,14 @@ export function usePhotos(
     setActive,
     photoCount: photos.length,
     currentIndex,
+    loading,
+    error,
   };
+}
+
+function releasePreload(img: HTMLImageElement | null): void {
+  if (!img) return;
+  img.onload = null;
+  img.onerror = null;
+  img.src = '';
 }

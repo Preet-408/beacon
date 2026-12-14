@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { NIGHT_THEME_ID, isNightModeActive, nightScheduleFromUnknown } from '../display/night-mode';
 import { themes, getTheme, type Theme } from '../styles/themes';
 
 export type ThemeMode = 'auto' | string; // 'auto' or a theme id
@@ -33,14 +34,28 @@ function applyThemeToDOM(theme: Theme): void {
   root.style.setProperty('--text-secondary', colors.textSecondary);
   root.style.setProperty('--grid-lines', colors.gridLines);
   root.style.setProperty('--accent', colors.accent);
+  // Text/icons on the accent fill. Only themes that cannot use white
+  // (Beacon gold) set this; everyone else keeps the stylesheet fallback.
+  if (colors.accentForeground) {
+    root.style.setProperty('--color-on-accent', colors.accentForeground);
+  } else {
+    root.style.removeProperty('--color-on-accent');
+  }
+  // Gold drawn as text or an icon. Beacon Light darkens it; Beacon Dark
+  // keeps brand gold. Other themes fall back to --accent in the stylesheet.
+  if (colors.brandText) {
+    root.style.setProperty('--color-brand-text', colors.brandText);
+  } else {
+    root.style.removeProperty('--color-brand-text');
+  }
   root.style.setProperty('--shadow', colors.shadow);
 
   eventColors.forEach((color, i) => {
     root.style.setProperty(`--event-${i + 1}`, color);
   });
 
-  root.style.setProperty('--font-display', fonts.display);
-  root.style.setProperty('--font-body', fonts.body);
+  // Heading and body faces are user settings (--font-family-heading / --font-family-body),
+  // not part of the color theme, so a theme change can't clobber them.
   root.style.setProperty('--font-mono', fonts.mono);
 
   // Also set data-theme so other CSS can hook into light/dark if needed.
@@ -68,6 +83,12 @@ function loadStored(key: string, fallback: string): string {
   }
 }
 
+/** Theme from the public runtime script, used before a device has saved one. */
+function publicBootTheme(): string {
+  const theme = window.__BEACON_CONFIG__?.theme;
+  return typeof theme === 'string' && theme.trim() !== '' ? theme : 'skylight';
+}
+
 function persist(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
@@ -81,7 +102,18 @@ function persist(key: string, value: string): void {
 // ---------------------------------------------------------------------------
 
 export function applyStoredTheme(): void {
-  const storedId = loadStored(THEME_STORAGE_KEY, 'skylight');
+  try {
+    const raw = localStorage.getItem('beacon-settings');
+    if (raw) {
+      const schedule = nightScheduleFromUnknown(JSON.parse(raw));
+      if (schedule && isNightModeActive(schedule, new Date())) {
+        applyThemeToDOM(getTheme(NIGHT_THEME_ID));
+        return;
+      }
+    }
+  } catch { /* ignore */ }
+
+  const storedId = loadStored(THEME_STORAGE_KEY, publicBootTheme());
   // Also check the settings object for themeId (useSettings stores it there)
   let themeId = storedId;
   try {
@@ -104,7 +136,8 @@ export function applyStoredTheme(): void {
 // Hook
 // ---------------------------------------------------------------------------
 
-export function useTheme() {
+export function useTheme(options?: { forceId?: string | null }) {
+  const forceId = options?.forceId ?? null;
   const [themeId, setThemeIdState] = useState<string>(() =>
     loadStored(THEME_STORAGE_KEY, 'skylight'),
   );
@@ -116,11 +149,12 @@ export function useTheme() {
 
   /** Resolve the active theme object based on current mode and time */
   const resolvedTheme = useMemo<Theme>(() => {
+    if (forceId) return getTheme(forceId);
     if (themeId === 'auto') {
       return getTheme(isDaytime() ? 'skylight' : autoDarkId);
     }
     return getTheme(themeId);
-  }, [themeId, autoDarkId]);
+  }, [themeId, autoDarkId, forceId]);
 
   const setTheme = useCallback((id: string) => {
     setThemeIdState(id);
@@ -134,7 +168,7 @@ export function useTheme() {
 
   // For auto mode, re-evaluate every 60 seconds so day/night flips on time
   useEffect(() => {
-    if (themeId !== 'auto') return;
+    if (forceId || themeId !== 'auto') return;
 
     const interval = setInterval(() => {
       const next = getTheme(isDaytime() ? 'skylight' : autoDarkId);
@@ -142,7 +176,7 @@ export function useTheme() {
     }, 60_000);
 
     return () => clearInterval(interval);
-  }, [themeId, autoDarkId]);
+  }, [themeId, autoDarkId, forceId]);
 
   const availableThemes = useMemo(
     () => themes.map(({ id, name }) => ({ id, name })),

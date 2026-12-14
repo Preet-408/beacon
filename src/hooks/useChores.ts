@@ -1,27 +1,36 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useSyncExternalStore } from 'react';
 import { FamilyStore } from '../api/family';
-import { Chore, ChoreCompletion, Streak, MemberEarnings, isChoreAssignedTo } from '../types/family';
+import { getChoreResetTime, subscribeChoreResetTime } from '../api/chore-reset-time';
+import { Chore, ChoreCompletion, Streak, MemberEarnings, UNCREDITED_MEMBER_ID, isChoreAssignedTo } from '../types/family';
 
 export function useChores() {
+  const resetTime = useSyncExternalStore(subscribeChoreResetTime, getChoreResetTime, getChoreResetTime);
   const store = useMemo(() => new FamilyStore(), []);
   // Initialize with localStorage data immediately
   const [chores, setChores] = useState<Chore[]>(() => store.getChoresSync());
   const [completionsToday, setCompletionsToday] = useState<ChoreCompletion[]>([]);
   const [streaks, setStreaks] = useState<Streak[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
     const [c, ct, s] = await Promise.all([
       store.getChores(),
-      store.getCompletionsToday(),
+      store.getCompletionsToday(resetTime),
       store.getStreaks(),
     ]);
     setChores(c);
     setCompletionsToday(ct);
     setStreaks(s);
-  }, [store]);
+  }, [store, resetTime]);
 
   useEffect(() => {
-    refresh();
+    let cancelled = false;
+    refresh().finally(() => {
+      if (!cancelled) setLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [refresh]);
 
   const addChore = useCallback(
@@ -49,19 +58,19 @@ export function useChores() {
   );
 
   const completeChore = useCallback(
-    async (choreId: string, memberId: string) => {
-      await store.completeChore(choreId, memberId);
+    async (choreId: string, memberId: string, by?: 'guest') => {
+      await store.completeChore(choreId, memberId, undefined, resetTime, by);
       await refresh();
     },
-    [store, refresh]
+    [store, refresh, resetTime]
   );
 
   const uncompleteChore = useCallback(
     async (choreId: string, memberId: string) => {
-      await store.uncompleteChore(choreId, memberId);
+      await store.uncompleteChore(choreId, memberId, resetTime);
       await refresh();
     },
-    [store, refresh]
+    [store, refresh, resetTime]
   );
 
   const isChoreCompletedToday = useCallback(
@@ -114,6 +123,7 @@ export function useChores() {
       const earningsMap = new Map<string, MemberEarnings>();
 
       for (const comp of completions) {
+        if (comp.member_id === UNCREDITED_MEMBER_ID) continue;
         const chore = choreMap.get(comp.chore_id);
         if (!chore) continue;
 
@@ -138,6 +148,7 @@ export function useChores() {
     chores,
     completionsToday,
     streaks,
+    loaded,
     addChore,
     updateChore,
     removeChore,
