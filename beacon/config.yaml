@@ -19,8 +19,8 @@ options:
   family_name: "My Family"
   ha_token: ""
   save_config_in_browser: true
-  theme: "skylight"
-  auto_dark_mode: true
+  theme: "resident-glass"
+  auto_dark_mode: false
   weather_entity: "weather.home"
   photo_directory: "/media/beacon/photos"
   photo_interval: 30

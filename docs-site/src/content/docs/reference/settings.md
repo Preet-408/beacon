@@ -27,8 +27,8 @@ Generated from `src/hooks/useSettings.ts`, the English UI strings, and the Home 
 
 | Setting | Label | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `themeId` | Theme | `string` | skylight | Color theme id. The in-app picker overrides the add-on option. Uses add-on option `theme` when Home Assistant provides it. |
-| `autoDarkMode` | Auto Dark Mode | `boolean` | true | Switch themes based on time of day. Uses add-on option `auto_dark_mode` when Home Assistant provides it. |
+| `themeId` | Theme | `string` | resident-glass | Color theme id. The in-app picker overrides the add-on option. Uses add-on option `theme` when Home Assistant provides it. |
+| `autoDarkMode` | Auto Dark Mode | `boolean` | false | Switch themes based on time of day. Uses add-on option `auto_dark_mode` when Home Assistant provides it. |
 | `darkModeStart` | Dark Mode Starts | `string` | 19:00 | Local time (HH:mm) when auto dark mode begins. |
 | `darkModeEnd` | Dark Mode Ends | `string` | 06:00 | Local time (HH:mm) when auto dark mode ends. |
 | `fontScale` | Font Size | `'normal' / 'large' / 'extra-large'` | normal | Adjust for viewing distance on wall displays |
@@ -137,8 +137,8 @@ These are the options in `beacon/config.yaml`, which Home Assistant uses for the
 | `family_name` | Family Name | string | My Family | Shown in the calendar header. Uses add-on option `family_name` when Home Assistant provides it. |
 | `ha_token` | Home Assistant token | password | (empty) | Optional long-lived access token for the Beacon server, stored as a password. The browser never receives it. In the add-on the Supervisor token is used when this is empty. Direct-port and standalone screens pair once; ingress does not. |
 | `save_config_in_browser` | Save Configuration in Browser | boolean | true | Keep a local browser copy of settings when the add-on allows it. Uses add-on option `save_config_in_browser` when Home Assistant provides it. |
-| `theme` | Theme | string | skylight | Color theme id. The in-app picker overrides the add-on option. Uses add-on option `theme` when Home Assistant provides it. |
-| `auto_dark_mode` | Auto Dark Mode | boolean | true | Switch themes based on time of day. Uses add-on option `auto_dark_mode` when Home Assistant provides it. |
+| `theme` | Theme | string | resident-glass | Color theme id. The in-app picker overrides the add-on option. Uses add-on option `theme` when Home Assistant provides it. |
+| `auto_dark_mode` | Auto Dark Mode | boolean | false | Switch themes based on time of day. Uses add-on option `auto_dark_mode` when Home Assistant provides it. |
 | `weather_entity` | Weather Entity | string | weather.home | Entity used for weather display. Uses add-on option `weather_entity` when Home Assistant provides it. |
 | `photo_directory` | Source Directory | string | /media/beacon/photos | A /media path, or any Home Assistant media-source id. Browse to pick a folder. Uses add-on option `photo_directory` when Home Assistant provides it. |
 | `photo_interval` | Slideshow Interval | integer | 30 | Seconds between photo changes. Uses add-on option `photo_interval` when Home Assistant provides it. |

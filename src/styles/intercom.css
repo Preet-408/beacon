@@ -23,8 +23,8 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(15, 23, 42, 0.82);
-  color: #f8fafc;
+  background: var(--intercom-overlay-bg, rgba(15, 23, 42, 0.82));
+  color: var(--intercom-text, var(--color-paper, #f8fafc));
 }
 
 .intercom-card {
@@ -33,8 +33,10 @@
   flex-direction: column;
   gap: 16px;
   padding: 28px;
-  border-radius: 20px;
-  background: #0f172a;
+  border-radius: var(--intercom-card-radius, 20px);
+  border: 1px solid var(--intercom-card-border, transparent);
+  background: var(--intercom-card-bg, var(--color-ink, #0f172a));
+  box-shadow: var(--intercom-card-shadow, none);
 }
 
 .intercom-card h2 {
@@ -124,8 +126,9 @@
 }
 
 .intercom-quiet {
-  background: #e2e8f0;
-  color: #0f172a;
+  background: var(--intercom-quiet-bg, #e2e8f0);
+  color: var(--intercom-quiet-text, var(--color-ink, #0f172a));
+  border: 1px solid var(--intercom-quiet-border, transparent);
 }
 
 .intercom-rooms {
@@ -145,9 +148,9 @@
   text-align: left;
   min-height: 52px;
   padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid #334155;
-  background: #1e293b;
+  border-radius: var(--intercom-room-radius, 12px);
+  border: 1px solid var(--intercom-room-border, #334155);
+  background: var(--intercom-room-bg, #1e293b);
   color: inherit;
   font: inherit;
   cursor: pointer;

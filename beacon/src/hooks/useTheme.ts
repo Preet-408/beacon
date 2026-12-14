@@ -58,10 +58,12 @@ function applyThemeToDOM(theme: Theme): void {
   // not part of the color theme, so a theme change can't clobber them.
   root.style.setProperty('--font-mono', fonts.mono);
 
-  // Also set data-theme so other CSS can hook into light/dark if needed.
+  // Also set data-theme so other CSS can hook into light/dark if needed,
+  // and data-theme-id so theme-specific treatments can scope cleanly to one theme.
   // Determine light vs dark by checking luminance of background hex.
   const isDark = isColorDark(colors.background);
   root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  root.setAttribute('data-theme-id', theme.id);
 }
 
 /** Rough luminance check for a hex color */
@@ -139,7 +141,7 @@ export function applyStoredTheme(): void {
 export function useTheme(options?: { forceId?: string | null }) {
   const forceId = options?.forceId ?? null;
   const [themeId, setThemeIdState] = useState<string>(() =>
-    loadStored(THEME_STORAGE_KEY, 'skylight'),
+    loadStored(THEME_STORAGE_KEY, publicBootTheme()),
   );
 
   // The dark theme used by auto mode when it switches to night
