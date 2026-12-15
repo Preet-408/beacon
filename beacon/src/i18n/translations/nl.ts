@@ -1042,4 +1042,5 @@ export const nl: Record<TranslationKey, string> = {
   'chores.photo': 'Foto',
   'chores.dueBy': 'Klaar om',
   'chores.photoHint': 'Optioneel. Een klein plaatje voor deze klus. JPEG, PNG, WebP of GIF, tot 700 KB.',
+  'meals.planToday': 'Plan de maaltijden van vandaag',
 };

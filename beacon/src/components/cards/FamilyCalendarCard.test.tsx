@@ -95,4 +95,35 @@ describe('FamilyCalendarCard', () => {
     const card = otherCol.querySelector('.event-card') as HTMLElement;
     expect(card.style.getPropertyValue('--event-accent')).toBe('#8b5cf6');
   });
+
+  it('renders Resident Glass monogram badges (B, N, F) and marks default-blue Family column', () => {
+    const familyMember: FamilyMember = {
+      id: 'm3',
+      name: 'Family',
+      avatar: '🧑',
+      color: '#3b82f6',
+      role: 'parent',
+      calendar_entity: 'calendar.family_hub',
+    };
+    const { container } = render(
+      <FamilyCalendarCard
+        config={{}}
+        context={makeContext({
+          members: [...MEMBERS, familyMember],
+          byMember: new Map<string, CalendarEvent[]>([
+            ['m1', []],
+            ['m2', []],
+            ['m3', []],
+          ]),
+          other: [],
+        })}
+      />,
+    );
+
+    const monograms = Array.from(container.querySelectorAll('.dash-member-avatar-monogram'))
+      .map((el) => el.textContent);
+    expect(monograms).toEqual(['B', 'N', 'F']);
+    expect(container.querySelector('.dash-member-col--family-default')).toBeInTheDocument();
+    expect(container.querySelector('.dash-member-col--other')).toBeNull();
+  });
 });

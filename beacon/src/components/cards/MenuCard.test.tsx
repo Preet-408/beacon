@@ -5,7 +5,8 @@ import type { DashboardCardContext } from '../../types/dashboard-cards';
 import { MenuCard } from './MenuCard';
 
 describe('MenuCard', () => {
-  it('stays on screen and offers every meal when the day is empty', () => {
+  it('collapses empty days into a compact Plan today\'s meals card that expands to all meal slots', async () => {
+    const user = userEvent.setup();
     render(
       <MenuCard
         config={{}}
@@ -16,6 +17,11 @@ describe('MenuCard', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Menu' })).toBeInTheDocument();
+    const planTodayBtn = screen.getByRole('button', { name: /Plan today's meals/i });
+    expect(planTodayBtn).toBeInTheDocument();
+    expect(screen.queryByText('Add meal')).not.toBeInTheDocument();
+
+    await user.click(planTodayBtn);
     expect(screen.getByText('Breakfast')).toBeInTheDocument();
     expect(screen.getByText('Lunch')).toBeInTheDocument();
     expect(screen.getByText('Dinner')).toBeInTheDocument();

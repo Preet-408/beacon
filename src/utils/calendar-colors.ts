@@ -80,6 +80,21 @@ export function resolveMemberColor(member: Pick<ColorMemberRef, 'name' | 'color'
 }
 
 /**
+ * Resolves a compact 1–2 letter monogram for Resident Glass avatar badges,
+ * matching Home's family circles (Gurbaaz -> B, Gurnaaz -> N, Navi -> Nv,
+ * Family -> F).
+ */
+export function resolveMemberMonogram(name?: string | null): string {
+  const trimmed = (name ?? '').trim();
+  if (!trimmed) return '?';
+  const kidRule = matchPersonColorRule(trimmed);
+  if (kidRule?.canonicalName === 'Gurbaaz') return 'B';
+  if (kidRule?.canonicalName === 'Gurnaaz') return 'N';
+  if (trimmed.toLowerCase() === 'navi') return 'Nv';
+  return trimmed.charAt(0).toUpperCase();
+}
+
+/**
  * Normalizes a list of family members so canonical kid colors apply everywhere.
  */
 export function normalizeMembersColors<T extends Pick<ColorMemberRef, 'name' | 'color'>>(

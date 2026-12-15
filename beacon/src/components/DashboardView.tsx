@@ -1,9 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { isSameDay, startOfDay, addDays, parseISO } from 'date-fns';
+import { isSameDay, startOfDay, addDays } from 'date-fns';
 import { CalendarEvent, WeatherData } from '../types';
 import { Chore, FamilyMember, isChoreAssignedTo } from '../types/family';
 import { useFamilyEvents } from '../hooks/useFamilyEvents';
 import { localDayKey } from '../api/date-keys';
+import { eventOccupiedDayKeys } from '../utils/month-grid';
 import { useMealPlans } from '../hooks/useMealPlans';
 import { useMealieMeals } from '../hooks/useMealieMeals';
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
@@ -180,10 +181,12 @@ export function DashboardView({
     updateLayout({ ...regions, [region]: cards });
   };
 
-  // Events for the currently selected day, used by the "other" / fallback view
+  // Events covering the currently selected day (including multi-day spans),
+  // used by the "other" / fallback view.
   const todayEvents = useMemo(() => {
+    const selectedKey = localDayKey(selectedDate);
     return events
-      .filter((e) => isSameDay(startOfDay(parseISO(e.start)), selectedDate))
+      .filter((e) => eventOccupiedDayKeys(e).includes(selectedKey))
       .sort((a, b) => a.start.localeCompare(b.start));
   }, [events, selectedDate]);
 
@@ -193,8 +196,9 @@ export function DashboardView({
     const start = addDays(startOfDay(new Date()), 1);
     return Array.from({ length: 7 }, (_, i) => {
       const day = addDays(start, i);
+      const dayKey = localDayKey(day);
       const dayEvents = events
-        .filter((e) => isSameDay(startOfDay(parseISO(e.start)), day))
+        .filter((e) => eventOccupiedDayKeys(e).includes(dayKey))
         .sort((a, b) => a.start.localeCompare(b.start));
       return { day, events: dayEvents };
     });
@@ -372,6 +376,7 @@ export function DashboardView({
           context={context}
           editMode={editMode}
           onChange={(c) => updateRegion('main', c)}
+          stackFlow={layout === 'compact'}
         />
       </main>
 

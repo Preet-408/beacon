@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CalendarEvent } from '../types';
 import { FamilyMember } from '../types/family';
-import { groupFamilyEvents } from './useFamilyEvents';
+import { groupFamilyEvents, isApplianceScheduleCalendar } from './useFamilyEvents';
 
 const DAY = '2026-12-07';
 
@@ -129,5 +129,44 @@ describe('groupFamilyEvents', () => {
     expect(titles(byMember.get('ada'))).toEqual([]);
     expect(titles(byMember.get('ben'))).toEqual([]);
     expect(other).toEqual([]);
+  });
+
+  it('includes multi-day all-day events on every day they span (exclusive end)', () => {
+    const members = [member('family', 'calendar.family_hub')];
+    const multiDay = event({
+      id: 'progress-reports',
+      calendarId: 'calendar.family_hub',
+      title: 'SJ Campus - PS/PK Progress Reports Home',
+      allDay: true,
+      start: '2026-12-14',
+      end: '2026-12-18',
+    });
+
+    const onDay2 = groupFamilyEvents([multiDay], members, new Date('2026-12-15T08:00:00'));
+    const onExclusiveEnd = groupFamilyEvents([multiDay], members, new Date('2026-12-18T08:00:00'));
+
+    expect(titles(onDay2.byMember.get('family'))).toEqual(['progress-reports']);
+    expect(titles(onExclusiveEnd.byMember.get('family'))).toEqual([]);
+  });
+
+  it('excludes appliance schedule calendars like Dyson Fan from the unassigned Other row', () => {
+    const members = [member('ada', 'calendar.ada')];
+    const dyson = event({
+      id: 'dyson-1',
+      calendarId: 'calendar.dyson_air_purifier_schedule',
+      calendarName: 'Dyson Air Purifier Schedule',
+      title: 'Dyson Fan: Schedule 1',
+    });
+    const community = event({
+      id: 'community-1',
+      calendarId: 'calendar.community',
+      calendarName: 'Community',
+      title: 'School Night',
+    });
+
+    const { other } = groupFamilyEvents([dyson, community], members, new Date(`${DAY}T12:00:00`));
+    expect(titles(other)).toEqual(['community-1']);
+    expect(isApplianceScheduleCalendar('calendar.dyson_air_purifier_schedule', 'Dyson Air Purifier Schedule')).toBe(true);
+    expect(isApplianceScheduleCalendar('calendar.school_schedule', 'School Schedule')).toBe(false);
   });
 });

@@ -1042,4 +1042,5 @@ export const ja: Record<TranslationKey, string> = {
   'chores.photo': '写真',
   'chores.dueBy': 'まで',
   'chores.photoHint': '任意。このお手伝いの小さな写真。JPEG、PNG、WebP、GIF、700 KB まで。',
+  'meals.planToday': '今日の献立を立てる',
 };

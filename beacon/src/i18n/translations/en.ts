@@ -944,6 +944,7 @@ export const en = {
   'meals.previousWeek': 'Previous week',
   'meals.nextWeek': 'Next week',
   'meals.planWeek': 'Plan the week',
+  'meals.planToday': "Plan today's meals",
   'meals.addMeal': 'Add meal',
   'meals.editMeal': 'Edit',
   'meals.mealName': 'Meal name',

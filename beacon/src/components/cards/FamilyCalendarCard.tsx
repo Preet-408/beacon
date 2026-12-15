@@ -2,7 +2,7 @@ import { DashboardCardProps } from '../../types/dashboard-cards';
 import { EventCard } from '../EventCard';
 import { readBoolean } from './card-config';
 import { useTranslation } from '../../i18n';
-import { resolveMemberColor } from '../../utils/calendar-colors';
+import { resolveMemberColor, resolveMemberMonogram } from '../../utils/calendar-colors';
 
 /** Per-member calendar grid (default layout's main content). */
 export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
@@ -44,10 +44,13 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
         const memberEvents = byMember.get(member.id) || [];
         const isSelected = selectedMemberFilter === member.id;
         const memberColor = resolveMemberColor(member);
+        const monogram = resolveMemberMonogram(member.name);
+        const isFamilyDefaultBlue =
+          member.name.trim().toLowerCase() === 'family' && memberColor.toLowerCase() === '#3b82f6';
         return (
           <section
             key={member.id}
-            className={`dash-member-col ${isSelected ? 'dash-member-col--selected' : ''}`}
+            className={`dash-member-col ${isSelected ? 'dash-member-col--selected' : ''} ${isFamilyDefaultBlue ? 'dash-member-col--family-default' : ''}`}
             style={{ '--member-accent': memberColor } as React.CSSProperties}
           >
             <button
@@ -61,7 +64,8 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
                 className="dash-member-avatar"
                 style={{ backgroundColor: memberColor + '22', borderColor: memberColor }}
               >
-                {member.avatar}
+                <span className="dash-member-avatar-emoji" aria-hidden="true">{member.avatar}</span>
+                <span className="dash-member-avatar-monogram" aria-hidden="true">{monogram}</span>
               </span>
               <span className="dash-member-name" style={{ color: memberColor }}>
                 {member.name}

@@ -12,6 +12,8 @@ interface DashboardGridStackProps {
   context: DashboardCardContext;
   editMode: boolean;
   onChange: (cards: DashboardCard[]) => void;
+  /** Render the region as a natural-height vertical stack in view mode (used by compact layout). */
+  stackFlow?: boolean;
 }
 
 const MAIN_GRID_COLUMNS = 24;
@@ -19,10 +21,39 @@ const SIDEBAR_GRID_COLUMNS = 12;
 const DEFAULT_W = MAIN_GRID_COLUMNS;
 const DEFAULT_H = 10;
 const MARGIN = 8;
+/** Viewport width (px) at or below which dashboard regions stack in normal document flow. */
+export const MOBILE_STACK_BREAKPOINT = 768;
 /** The main region is treated as 16 logical rows tall, so h:16 always means
  * "fill the available height" regardless of viewport size (see the
  * ResizeObserver below, which keeps cellHeight in sync with this). */
 const TOTAL_ROWS = 16;
+
+function matchesCompactViewport(maxWidth: number): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(`(max-width: ${maxWidth}px)`).matches;
+  }
+  return window.innerWidth <= maxWidth;
+}
+
+function useCompactViewport(maxWidth: number = MOBILE_STACK_BREAKPOINT): boolean {
+  const [compact, setCompact] = useState(() => matchesCompactViewport(maxWidth));
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mql = window.matchMedia(`(max-width: ${maxWidth}px)`);
+    const update = () => setCompact(mql.matches);
+    update();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    mql.addListener(update);
+    return () => mql.removeListener(update);
+  }, [maxWidth]);
+
+  return compact;
+}
 
 /**
  * cellHeight (px) so that `rows` rows fill `height`.
@@ -66,27 +97,29 @@ export function orderSidebarCards(cards: DashboardCard[]): DashboardCard[] {
 }
 
 /**
- * Non-edit view of the right rail. Renders cards in a flex column so each card
- * sizes naturally to its content (or scrolls internally with edge fades) and
- * aligns flush with the main region's top and bottom edges — avoiding fixed
- * GridStack row heights (e.g. legacy `h: 3`) that clip card rows and borders.
+ * Non-edit natural-height stack for a dashboard region. Renders cards in a
+ * flex column ordered by saved GridStack position (`layout.y`, then `layout.x`)
+ * so cards size to their content instead of being clipped by fixed GridStack
+ * cell heights or collapsing to 0px inside auto-height mobile grid rows.
  */
-function SidebarCardStack({
+function RegionCardStack({
+  region,
   cards,
   context,
 }: {
+  region: DashboardRegion;
   cards: DashboardCard[];
   context: DashboardCardContext;
 }) {
   const ordered = orderSidebarCards(cards);
   return (
-    <div className="dash-sidebar-stack" data-region="sidebar">
+    <div className={`dash-${region}-stack`} data-region={region}>
       {ordered.map((c) => {
         const definition = cardRegistry[c.type];
         if (!definition) return null;
         const Component = definition.component;
         return (
-          <div key={c.id} className="dash-sidebar-stack-item" data-card-type={c.type}>
+          <div key={c.id} className={`dash-${region}-stack-item`} data-card-type={c.type}>
             <Component config={c.config} context={context} />
           </div>
         );
@@ -100,13 +133,22 @@ function SidebarCardStack({
  * drag-and-resize dashboard grid, replacing the old dnd-kit + manual
  * resize-handle approach.
  *
- * In viewing mode (`!editMode`), the sidebar region renders as a content-sized
- * flex stack (`SidebarCardStack`) so right-rail cards are never clipped by
- * fixed row spans while preserving their edit-mode ordering.
+ * In viewing mode (`!editMode`):
+ * - `sidebar` and `topbar` render as natural-height flex stacks so right-rail
+ *   cards and wrapped mobile weather pills are never clipped by fixed row spans.
+ * - `main` switches to a natural-height flex stack on phone/narrow viewports
+ *   (<= 768px) and compact layout so per-member calendar columns render in full
+ *   above Menu and Tasks instead of collapsing inside GridStack's absolute grid.
  */
 export function DashboardGridStack(props: DashboardGridStackProps) {
-  if (props.region === 'sidebar' && !props.editMode) {
-    return <SidebarCardStack cards={props.cards} context={props.context} />;
+  const isCompactViewport = useCompactViewport();
+  if (!props.editMode) {
+    if (props.region === 'sidebar' || props.region === 'topbar') {
+      return <RegionCardStack region={props.region} cards={props.cards} context={props.context} />;
+    }
+    if (props.region === 'main' && (isCompactViewport || props.stackFlow)) {
+      return <RegionCardStack region="main" cards={props.cards} context={props.context} />;
+    }
   }
   return <GridStackRegion {...props} />;
 }

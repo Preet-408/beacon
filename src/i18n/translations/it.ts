@@ -1042,4 +1042,5 @@ export const it: Record<TranslationKey, string> = {
   'chores.photo': 'Foto',
   'chores.dueBy': 'Entro le',
   'chores.photoHint': 'Facoltativo. Una foto piccola per questo compito. JPEG, PNG, WebP o GIF, fino a 700 KB.',
+  'meals.planToday': 'Pianifica i pasti di oggi',
 };

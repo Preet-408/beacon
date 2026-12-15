@@ -56,3 +56,48 @@ describe('Sidebar hidden tabs', () => {
     expect(mobileTabLabels(mobile)).toEqual(['Dashboard', 'Calendar', 'Chores']);
   });
 });
+
+describe('Sidebar Resident Glass pill-bar mode', () => {
+  it('renders Today, Calendar, Chores, Meals, Shopping pills and tucks secondary views into More', () => {
+    const onChangeView = vi.fn();
+    const { container } = render(
+      <Sidebar
+        activeView="dashboard"
+        onChangeView={onChangeView}
+        navStyle="pill-bar"
+      />,
+    );
+    const desktop = container.querySelector('.sidebar--pill-bar') as HTMLElement;
+    expect(desktop).toBeInTheDocument();
+
+    const pillLabels = Array.from(desktop.querySelectorAll('.sidebar-pill:not(.sidebar-pill--more)'))
+      .map((el) => el.textContent);
+    expect(pillLabels).toEqual(['Today', 'Calendar', 'Chores', 'Meals', 'Shopping']);
+    expect(within(desktop).queryByRole('menuitem', { name: 'Music' })).toBeNull();
+
+    fireEvent.click(within(desktop).getByRole('button', { name: 'More' }));
+    const musicItem = within(desktop).getByRole('menuitem', { name: 'Music' });
+    fireEvent.click(musicItem);
+    expect(onChangeView).toHaveBeenCalledWith('music');
+  });
+
+  it('respects hiddenTabs in pill-bar mode and keeps Settings accessible', () => {
+    const onChangeView = vi.fn();
+    const { container } = render(
+      <Sidebar
+        activeView="calendar"
+        onChangeView={onChangeView}
+        navStyle="pill-bar"
+        hiddenTabs={['meals', 'music']}
+      />,
+    );
+    const desktop = container.querySelector('.sidebar--pill-bar') as HTMLElement;
+    const pillLabels = Array.from(desktop.querySelectorAll('.sidebar-pill:not(.sidebar-pill--more)'))
+      .map((el) => el.textContent);
+    expect(pillLabels).toEqual(['Today', 'Calendar', 'Chores', 'Shopping']);
+    expect(within(desktop).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+
+    fireEvent.click(within(desktop).getByRole('button', { name: 'More' }));
+    expect(within(desktop).queryByRole('menuitem', { name: 'Music' })).toBeNull();
+  });
+});
