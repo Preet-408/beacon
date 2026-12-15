@@ -156,7 +156,8 @@ export function isNonTaskTodoEntity(entityId: string, friendlyName?: string): bo
 }
 
 function isExplicitTaskList(entityId: string, friendlyName?: string): boolean {
-  const combined = `${entityId} ${friendlyName ?? ''}`.toLowerCase();
+  // Every entity id starts with "todo.", so ignore the domain prefix.
+  const combined = `${entityId.replace(/^todo\./, "")} ${friendlyName ?? ''}`.toLowerCase();
   return EXPLICIT_TASK_KEYWORDS.some((kw) => combined.includes(kw));
 }
 
