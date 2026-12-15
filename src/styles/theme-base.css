@@ -727,6 +727,33 @@
   gap: 16px;
 }
 
+[data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
+  padding: 2px;
+}
+
+/* Align right-rail glass cards to the exact top/bottom edges of the member
+   columns (8px GridStack margin + 2px inner + 2px grid = 12px) and right
+   edge of the topbar weather pill (8px GridStack margin + 2px inner = 10px). */
+[data-theme-id="resident-glass"] .dash-sidebar-stack {
+  padding: 12px 10px;
+  gap: 16px;
+}
+
+[data-theme-id="resident-glass"] .dash-classic-sidebar > .dash-sidebar-stack {
+  padding: 0;
+}
+
+[data-theme-id="resident-glass"] .dashboard--compact .dash-sidebar-stack {
+  padding: 2px;
+}
+
+@media (max-width: 768px) {
+  [data-theme-id="resident-glass"] .dash-sidebar-stack,
+  [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
+    padding: 2px;
+  }
+}
+
 [data-theme-id="resident-glass"] .dash-sidebar-heading {
   font-size: 0.72rem;
   font-weight: 600;
@@ -735,12 +762,26 @@
   margin-bottom: 12px;
 }
 
+[data-theme-id="resident-glass"] .dash-sidebar-section > .dash-sidebar-heading {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--rg-border-subtle);
+}
+
+[data-theme-id="resident-glass"] .dash-card-scroll {
+  scrollbar-color: rgba(184, 178, 214, 0.28) transparent;
+}
+
+[data-theme-id="resident-glass"] .dash-card-scroll::-webkit-scrollbar-thumb {
+  background: rgba(184, 178, 214, 0.28);
+}
+
 [data-theme-id="resident-glass"] .dash-menu-item {
   background: var(--rg-surface-nested);
   border: 1px solid var(--rg-border-subtle);
   border-radius: var(--rg-radius-control);
   box-shadow: none;
-  padding: 10px 12px;
+  padding: 8px 12px;
 }
 
 [data-theme-id="resident-glass"] .dash-menu-item:hover {
@@ -751,6 +792,22 @@
 [data-theme-id="resident-glass"] .dash-menu-name--empty {
   color: var(--rg-caption-text);
   font-weight: 400;
+}
+
+[data-theme-id="resident-glass"] .dash-menu-plan {
+  background: var(--rg-surface-nested);
+  border-color: var(--rg-border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  margin-top: 10px;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+[data-theme-id="resident-glass"] .dash-menu-plan:hover {
+  background: var(--rg-surface-hover);
+  border-color: var(--rg-border);
+  color: var(--text-primary);
 }
 
 [data-theme-id="resident-glass"] .dash-sidebar-section .task-checklist {

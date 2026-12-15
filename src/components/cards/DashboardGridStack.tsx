@@ -24,37 +24,107 @@ const MARGIN = 8;
  * ResizeObserver below, which keeps cellHeight in sync with this). */
 const TOTAL_ROWS = 16;
 
-/** cellHeight (px) so that `rows` rows plus their margins fill `height`. */
-function cellHeightFor(height: number, rows: number): number {
-  const usable = height - (rows - 1) * MARGIN;
-  return Math.max(1, usable / rows);
+/**
+ * cellHeight (px) so that `rows` rows fill `height`.
+ * GridStack v13 insets `--gs-item-margin-*` inside each cell rather than
+ * adding gaps between rows, so total grid height is `rows * cellHeight`.
+ * Floor to 0.01px so sub-pixel rounding never overflows into a scrollbar.
+ */
+export function cellHeightFor(height: number, rows: number): number {
+  if (rows <= 0) return 1;
+  const raw = Math.floor((height / rows) * 100) / 100;
+  return Math.max(1, raw);
 }
 
 /** Width/height (in grid units) to seed a newly added card with, based on its registry default size. */
-function defaultSpanFor(region: DashboardRegion, size: DashboardCard['size']): { w: number; h: number } {
+export function defaultSpanFor(region: DashboardRegion, size: DashboardCard['size']): { w: number; h: number } {
   if (region === 'topbar') return { w: 12, h: 2 };
-  if (region === 'sidebar') return { w: SIDEBAR_GRID_COLUMNS, h: size === 'sm' ? 3 : 5 };
+  if (region === 'sidebar') return { w: SIDEBAR_GRID_COLUMNS, h: size === 'lg' ? 10 : 8 };
   if (size === 'sm') return { w: 6, h: 4 };
   if (size === 'md') return { w: 12, h: 8 };
   return { w: MAIN_GRID_COLUMNS, h: TOTAL_ROWS };
 }
 
 /**
- * Wraps GridStack (https://gridstackjs.com/) for the main region: a real
+ * Orders right-rail cards in viewing mode using any saved GridStack vertical
+ * order (`layout.y`, then `layout.x`), keeping unpositioned cards after
+ * positioned ones in their original array order.
+ */
+export function orderSidebarCards(cards: DashboardCard[]): DashboardCard[] {
+  return cards
+    .map((card, index) => ({ card, index }))
+    .sort((a, b) => {
+      const ay = a.card.layout?.y ?? Number.MAX_SAFE_INTEGER;
+      const by = b.card.layout?.y ?? Number.MAX_SAFE_INTEGER;
+      if (ay !== by) return ay - by;
+      const ax = a.card.layout?.x ?? Number.MAX_SAFE_INTEGER;
+      const bx = b.card.layout?.x ?? Number.MAX_SAFE_INTEGER;
+      if (ax !== bx) return ax - bx;
+      return a.index - b.index;
+    })
+    .map(({ card }) => card);
+}
+
+/**
+ * Non-edit view of the right rail. Renders cards in a flex column so each card
+ * sizes naturally to its content (or scrolls internally with edge fades) and
+ * aligns flush with the main region's top and bottom edges — avoiding fixed
+ * GridStack row heights (e.g. legacy `h: 3`) that clip card rows and borders.
+ */
+function SidebarCardStack({
+  cards,
+  context,
+}: {
+  cards: DashboardCard[];
+  context: DashboardCardContext;
+}) {
+  const ordered = orderSidebarCards(cards);
+  return (
+    <div className="dash-sidebar-stack" data-region="sidebar">
+      {ordered.map((c) => {
+        const definition = cardRegistry[c.type];
+        if (!definition) return null;
+        const Component = definition.component;
+        return (
+          <div key={c.id} className="dash-sidebar-stack-item" data-card-type={c.type}>
+            <Component config={c.config} context={context} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Wraps GridStack (https://gridstackjs.com/) for dashboard regions: a real
  * drag-and-resize dashboard grid, replacing the old dnd-kit + manual
  * resize-handle approach.
  *
+ * In viewing mode (`!editMode`), the sidebar region renders as a content-sized
+ * flex stack (`SidebarCardStack`) so right-rail cards are never clipped by
+ * fixed row spans while preserving their edit-mode ordering.
+ */
+export function DashboardGridStack(props: DashboardGridStackProps) {
+  if (props.region === 'sidebar' && !props.editMode) {
+    return <SidebarCardStack cards={props.cards} context={props.context} />;
+  }
+  return <GridStackRegion {...props} />;
+}
+
+/**
  * React renders each card's `.grid-stack-item` / content normally (it's
  * just JSX — no manual DOM/root management); GridStack only progressively
  * *enhances* those already-rendered elements via `makeWidget()`, and we
  * track which ids have been enhanced in `madeWidgetIds`.
  */
-export function DashboardGridStack({ region, cards, context, editMode, onChange }: DashboardGridStackProps) {
+function GridStackRegion({ region, cards, context, editMode, onChange }: DashboardGridStackProps) {
   const columnCount = region === 'sidebar' ? SIDEBAR_GRID_COLUMNS : MAIN_GRID_COLUMNS;
   const rowCount = region === 'topbar' ? 2 : TOTAL_ROWS;
   const growsWithContent = region === 'topbar';
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<GridStack | null>(null);
+  const lastCellHeightRef = useRef<number | null>(null);
   const itemElsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const madeWidgetIds = useRef<Set<string>>(new Set());
   const cardsRef = useRef(cards);
@@ -103,14 +173,18 @@ export function DashboardGridStack({ region, cards, context, editMode, onChange 
   // Mount GridStack once.
   useEffect(() => {
     if (!containerRef.current) return;
+    const measuredHeight = wrapperRef.current?.clientHeight || containerRef.current.clientHeight;
+    const initialCellHeight = growsWithContent
+      ? 48
+      : measuredHeight
+        ? cellHeightFor(measuredHeight, rowCount)
+        : 40;
+    lastCellHeightRef.current = initialCellHeight;
+
     const grid = GridStack.init(
       {
         column: columnCount,
-        cellHeight: growsWithContent
-          ? 48
-          : containerRef.current.clientHeight
-            ? cellHeightFor(containerRef.current.clientHeight, rowCount)
-            : 40,
+        cellHeight: initialCellHeight,
         margin: MARGIN,
         float: true,
         staticGrid: !editMode,
@@ -128,17 +202,26 @@ export function DashboardGridStack({ region, cards, context, editMode, onChange 
 
     grid.on('change', (_event, nodes) => syncPositions(nodes as GridStackNode[]));
 
-    const resizeObserver = growsWithContent ? null : new ResizeObserver((entries) => {
-      const height = entries[0]?.contentRect.height;
-      if (!height) return;
-      grid.cellHeight(cellHeightFor(height, rowCount));
-    });
-    if (resizeObserver) resizeObserver.observe(containerRef.current);
+    const observeTarget = wrapperRef.current ?? containerRef.current;
+    const resizeObserver = growsWithContent || typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver((entries) => {
+          const height = entries[0]?.contentRect.height;
+          if (!height) return;
+          const next = cellHeightFor(height, rowCount);
+          if (lastCellHeightRef.current !== null && Math.abs(next - lastCellHeightRef.current) < 0.5) {
+            return;
+          }
+          lastCellHeightRef.current = next;
+          grid.cellHeight(next);
+        });
+    if (resizeObserver && observeTarget) resizeObserver.observe(observeTarget);
 
     return () => {
       resizeObserver?.disconnect();
       grid.destroy(false);
       gridRef.current = null;
+      lastCellHeightRef.current = null;
       madeWidgetIds.current.clear();
     };
     // Only ever set up once — editMode/card changes are handled by the effects below.
@@ -212,7 +295,7 @@ export function DashboardGridStack({ region, cards, context, editMode, onChange 
   const configuringCard = cards.find((c) => c.id === configuringId) ?? null;
 
   return (
-    <div className={`dash-gridstack-wrapper dash-gridstack-wrapper--${region}`}>
+    <div ref={wrapperRef} className={`dash-gridstack-wrapper dash-gridstack-wrapper--${region}`}>
       <div className="grid-stack" ref={containerRef}>
         {cards.map((c) => {
           const definition = cardRegistry[c.type];

@@ -3,6 +3,7 @@ import { TaskChecklist } from '../TaskChecklist';
 import { MEMBER_COLORS } from '../../types/family';
 import type { TaskmateUser } from '../../types/taskmate';
 import { useTranslation } from '../../i18n';
+import { CardScrollArea } from './CardScrollArea';
 
 /** Sidebar "Tasks" section — HA todo items (optionally grouped by TaskMate user), or chores checklist fallback. */
 export function TasksCard({ context }: DashboardCardProps) {
@@ -10,19 +11,21 @@ export function TasksCard({ context }: DashboardCardProps) {
   const { todoItems, onToggleTodo, taskmateUsers, filteredChores, completedChoreIds, onToggleChore, members, guestCheckedChoreIds } = context;
 
   return (
-    <section className="dash-sidebar-section">
+    <section className="dash-sidebar-section dash-sidebar-section--tasks">
       <h3 className="dash-sidebar-heading">{t('dashboard.tasks')}</h3>
-      {todoItems.length > 0 ? (
-        <TaskGroups items={todoItems} users={taskmateUsers} onToggleTodo={onToggleTodo} />
-      ) : (
-        <TaskChecklist
-          chores={filteredChores}
-          completedIds={completedChoreIds}
-          onToggle={onToggleChore}
-          members={members}
-          guestCheckedIds={guestCheckedChoreIds}
-        />
-      )}
+      <CardScrollArea>
+        {todoItems.length > 0 ? (
+          <TaskGroups items={todoItems} users={taskmateUsers} onToggleTodo={onToggleTodo} />
+        ) : (
+          <TaskChecklist
+            chores={filteredChores}
+            completedIds={completedChoreIds}
+            onToggle={onToggleChore}
+            members={members}
+            guestCheckedIds={guestCheckedChoreIds}
+          />
+        )}
+      </CardScrollArea>
     </section>
   );
 }
