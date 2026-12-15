@@ -154,7 +154,7 @@
 }
 
 /* --- Glass chrome: sidebar, header, bottom bar, navigation rails --- */
-[data-theme-id="resident-glass"] .sidebar,
+[data-theme-id="resident-glass"] .sidebar:not(.sidebar--pill-bar),
 [data-theme-id="resident-glass"] .beacon-header,
 [data-theme-id="resident-glass"] .mobile-tab-bar,
 [data-theme-id="resident-glass"] .settings-nav,
@@ -164,6 +164,62 @@
   backdrop-filter: var(--rg-blur);
   -webkit-backdrop-filter: var(--rg-blur);
   border-color: var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .sidebar--pill-bar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill-track,
+[data-theme-id="resident-glass"] .sidebar-pill-settings {
+  background: var(--bg-surface);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-border);
+  box-shadow: var(--shadow);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill {
+  font-family: var(--rg-font-sans);
+  color: var(--text-secondary);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill:hover,
+[data-theme-id="resident-glass"] .sidebar-pill-settings:hover {
+  background: var(--rg-surface-hover);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill--active,
+[data-theme-id="resident-glass"] .sidebar-pill-settings--active {
+  background: var(--rg-selected-pill-bg);
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px rgba(181, 123, 255, 0.34);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill-more-menu {
+  background: var(--rg-surface-strong);
+  backdrop-filter: var(--rg-blur);
+  -webkit-backdrop-filter: var(--rg-blur);
+  border: 1px solid var(--rg-border);
+  border-radius: var(--rg-radius-control);
+  box-shadow: var(--rg-modal-shadow);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill-more-item {
+  font-family: var(--rg-font-sans);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill-more-item:hover {
+  background: var(--rg-surface-hover);
+}
+
+[data-theme-id="resident-glass"] .sidebar-pill-more-item--active {
+  background: var(--rg-selected-pill-bg);
+  color: var(--color-brand-text, var(--accent));
 }
 
 [data-theme-id="resident-glass"] .calendar-sidebar {
@@ -523,11 +579,30 @@
   background: var(--accent);
 }
 
+[data-theme-id="resident-glass"] .mobile-tab-bar {
+  height: auto;
+  min-height: var(--mobile-tab-bar-height);
+  padding: 6px 8px max(6px, env(safe-area-inset-bottom, 6px));
+  gap: 4px;
+  align-items: center;
+}
+
+[data-theme-id="resident-glass"] .mobile-tab {
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: var(--rg-radius-pill);
+}
+
 [data-theme-id="resident-glass"] .mobile-tab--active,
 [data-theme-id="resident-glass"] .sidebar-nav-btn--active {
   background: var(--rg-selected-pill-bg);
   color: var(--color-brand-text, var(--accent));
   border-radius: var(--rg-radius-pill);
+  box-shadow: inset 0 0 0 1px rgba(181, 123, 255, 0.28);
+}
+
+[data-theme-id="resident-glass"] .mobile-tab--active::after {
+  display: none;
 }
 
 [data-theme-id="resident-glass"] .settings-nav-item--active {
@@ -597,7 +672,20 @@
 }
 
 [data-theme-id="resident-glass"] .dash-topbar-weather {
-  padding: 10px 18px;
+  padding: 8px 18px;
+  border-radius: var(--rg-radius-pill);
+  flex-shrink: 0;
+}
+
+[data-theme-id="resident-glass"] .omni-add-fab {
+  width: 50px;
+  height: 50px;
+}
+
+@media (min-width: 769px) {
+  [data-theme-id="resident-glass"] .beacon {
+    --fab-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 [data-theme-id="resident-glass"] .dash-edit-toggle {
@@ -671,6 +759,26 @@
   box-shadow: 0 0 14px -2px color-mix(in srgb, var(--member-accent, var(--accent)) 45%, transparent);
 }
 
+[data-theme-id="resident-glass"] .dash-member-avatar-emoji {
+  display: none;
+}
+
+[data-theme-id="resident-glass"] .dash-member-avatar-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--rg-font-sans);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .dash-member-col--family-default {
+  --member-accent: var(--accent) !important;
+}
+
 [data-theme-id="resident-glass"] .dash-member-name {
   font-size: 0.82rem;
   font-weight: 600;
@@ -728,14 +836,15 @@
 }
 
 [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
-  padding: 2px;
+  padding: 2px 2px 76px;
 }
 
 /* Align right-rail glass cards to the exact top/bottom edges of the member
    columns (8px GridStack margin + 2px inner + 2px grid = 12px) and right
-   edge of the topbar weather pill (8px GridStack margin + 2px inner = 10px). */
+   edge of the topbar weather pill (8px GridStack margin + 2px inner = 10px),
+   leaving 76px clear at the bottom so the purple + FAB never overlaps Tasks. */
 [data-theme-id="resident-glass"] .dash-sidebar-stack {
-  padding: 12px 10px;
+  padding: 12px 10px 76px;
   gap: 16px;
 }
 
@@ -807,6 +916,20 @@
 [data-theme-id="resident-glass"] .dash-menu-plan:hover {
   background: var(--rg-surface-hover);
   border-color: var(--rg-border);
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .dash-menu-empty-cta {
+  background: var(--rg-surface-nested);
+  border: 1px dashed var(--rg-border);
+  border-radius: var(--rg-radius-control);
+  color: var(--text-secondary);
+  font-family: var(--rg-font-sans);
+}
+
+[data-theme-id="resident-glass"] .dash-menu-empty-cta:hover {
+  background: var(--rg-surface-hover);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--rg-border));
   color: var(--text-primary);
 }
 

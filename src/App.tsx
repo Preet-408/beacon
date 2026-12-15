@@ -318,7 +318,7 @@ function BeaconApp() {
     settings.nightModeOverride,
   ]);
   const nightActive = useNightScheduleActive(nightSchedule, settingsLoaded);
-  const { setTheme } = useTheme({ forceId: nightActive ? NIGHT_THEME_ID : null });
+  const { theme, setTheme } = useTheme({ forceId: nightActive ? NIGHT_THEME_ID : null });
   useEffect(() => {
     setTheme(settings.themeId);
   }, [settings.themeId, setTheme]);
@@ -838,6 +838,7 @@ function BeaconApp() {
   }, [settings.kioskMode, kioskNavRevealed, guest.active, focusMemberId]);
 
   const sidebarPos = settings.sidebarPosition || 'left';
+  const usePillNav = theme.id === 'resident-glass' && sidebarPos !== 'bottom';
   const wallChrome = resolveWallChromeVisibility({
     kioskMode: settings.kioskMode,
     kioskNavRevealed,
@@ -894,7 +895,7 @@ function BeaconApp() {
   // Kid Display mode: replace the entire shell (same pattern as onboarding)
   const voiceControl = wallChrome.showVoiceControl ? (
     <VoiceAssist
-      placement={showNav ? (sidebarPos === 'right' ? 'sidebar-right' : sidebarPos === 'bottom' ? 'sidebar-bottom' : 'sidebar-left') : 'kiosk'}
+      placement={showNav && !usePillNav ? (sidebarPos === 'right' ? 'sidebar-right' : sidebarPos === 'bottom' ? 'sidebar-bottom' : 'sidebar-left') : 'kiosk'}
       getClient={client}
       onNavigate={handleChangeView}
       onRefreshChores={() => { void refreshChores(); }}
@@ -957,7 +958,7 @@ function BeaconApp() {
 
   return (
     <I18nContext.Provider value={i18n}>
-    <div className={`beacon ${showNav ? `beacon--sidebar-${sidebarPos}` : 'beacon--kiosk'} ${isIngress ? 'beacon--ingress' : ''} ${compact ? 'beacon--compact' : ''}`}>
+    <div className={`beacon ${showNav ? `beacon--sidebar-${sidebarPos}` : 'beacon--kiosk'} ${showNav && usePillNav ? 'beacon--nav-pill-bar' : ''} ${isIngress ? 'beacon--ingress' : ''} ${compact ? 'beacon--compact' : ''}`}>
       {/* Kiosk hides the sidebar until the corner gesture (or Escape) reveals it. */}
       {(offerKioskGesture || offerGuestGesture) && (
         <HiddenCornerGesture
@@ -980,6 +981,7 @@ function BeaconApp() {
           activeView={activeView}
           onChangeView={handleChangeView}
           position={sidebarPos}
+          navStyle={usePillNav ? 'pill-bar' : 'rail'}
           showSettings={guest.canSee('settings')}
           hiddenTabs={settings.hiddenTabs}
         />

@@ -282,6 +282,10 @@
   flex-shrink: 0;
 }
 
+.dash-member-avatar-monogram {
+  display: none;
+}
+
 .dash-member-name {
   font-family: var(--font-family-heading);
   font-size: 15px;
@@ -357,6 +361,28 @@
 
 .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:not(:has(.dash-card-scroll)) {
   overflow-y: auto;
+}
+
+/* Non-edit natural-height stacks rendered by DashboardGridStack for topbar and
+   compact/mobile main regions so cards size to their content instead of being
+   clipped by fixed GridStack row heights or collapsing to 0px on mobile. */
+.dash-topbar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dash-topbar-stack-item,
+.dash-main-stack-item {
+  min-width: 0;
+}
+
+.dash-main-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 }
 
 /* Non-edit right-rail stack rendered by DashboardGridStack for region="sidebar".
@@ -844,15 +870,35 @@
     padding: 16px;
     height: auto;
     overflow-y: auto;
-    padding-bottom: 80px;
+    padding-bottom: 96px;
   }
 
   .dash-topbar {
     flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+
+  .dash-topbar-left {
+    align-items: center;
+    gap: 8px 12px;
   }
 
   .dash-topbar-time { font-size: 36px; }
   .dash-topbar-date { font-size: 16px; }
+
+  .dashboard--advanced .dash-main {
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .dash-gridstack-wrapper {
+    flex: none;
+    min-height: auto;
+  }
+
+  .dash-gridstack-wrapper--topbar {
+    min-height: auto;
+  }
 
   .dash-family-grid {
     grid-template-columns: 1fr;
@@ -964,14 +1010,17 @@
 /* ─── Responsive: Phone < 480px ─── */
 @media (max-width: 480px) {
   .dashboard {
-    padding: 12px;
-    gap: 12px;
-    padding-bottom: 80px;
+    padding: 12px 12px 96px;
+    gap: 14px;
   }
 
-  .dash-topbar-time { font-size: 28px; }
+  .dash-topbar {
+    gap: 10px;
+  }
+
+  .dash-topbar-time { font-size: 30px; }
   .dash-topbar-date { font-size: 14px; }
-  .dash-topbar-weather { padding: 8px 12px; }
+  .dash-topbar-weather { padding: 8px 14px; }
   .dash-topbar-weather-icon { font-size: 20px; }
   .dash-topbar-weather-temp { font-size: 18px; }
 

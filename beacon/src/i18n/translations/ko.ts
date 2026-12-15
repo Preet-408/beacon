@@ -1042,4 +1042,5 @@ export const ko: Record<TranslationKey, string> = {
   'chores.photo': '사진',
   'chores.dueBy': '까지',
   'chores.photoHint': '선택 사항. 이 심부름의 작은 사진. JPEG, PNG, WebP, GIF, 최대 700 KB.',
+  'meals.planToday': '오늘의 식단 계획하기',
 };

@@ -183,13 +183,163 @@ a:focus:not(:focus-visible) {
 
 /* Phones (<=768px) hide the rail; the media block below resets these. */
 @media (min-width: 769px) {
-  .beacon--sidebar-left:not(.beacon--compact) {
+  .beacon--sidebar-left:not(.beacon--compact):not(.beacon--nav-pill-bar) {
     --fab-left: calc(var(--sidebar-width) + 16px + env(safe-area-inset-left, 0px));
   }
 
-  .beacon--sidebar-right:not(.beacon--compact) {
+  .beacon--sidebar-right:not(.beacon--compact):not(.beacon--nav-pill-bar) {
     --fab-right: calc(var(--sidebar-width) + 24px + env(safe-area-inset-right, 0px));
   }
+}
+
+/* Horizontal top pill bar mode (Resident Glass desktop/tablet) */
+.beacon.beacon--nav-pill-bar,
+.beacon--ingress.beacon--nav-pill-bar {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+  --sidebar-width: 0px;
+}
+
+.beacon--nav-pill-bar .beacon-main {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.sidebar--pill-bar {
+  grid-column: 1;
+  grid-row: 1;
+  height: auto;
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 32px 0;
+  background: transparent;
+  border: none !important;
+  overflow: visible;
+  z-index: 30;
+}
+
+.beacon--nav-pill-bar .dashboard {
+  padding-top: 12px;
+}
+
+.sidebar-pill-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.sidebar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sidebar-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-pill--active {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-pill-more-wrap {
+  position: relative;
+}
+
+.sidebar-pill-more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 196px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+}
+
+.sidebar-pill-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sidebar-pill-more-item:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar-pill-more-item--active {
+  color: var(--color-brand-text, var(--accent, #3b82f6));
+}
+
+.sidebar-pill-more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.sidebar-pill-more-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.sidebar-pill-settings {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.sidebar-pill-settings:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-pill-settings--active {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
+  color: var(--text-primary);
 }
 
 .beacon--sidebar-bottom,
@@ -1955,8 +2105,11 @@ a:focus:not(:focus-visible) {
   }
 
   /* --- Layout: remove sidebar column, add bottom padding for tab bar --- */
-  .beacon {
+  .beacon,
+  .beacon.beacon--nav-pill-bar,
+  .beacon--ingress.beacon--nav-pill-bar {
     grid-template-columns: 1fr !important;
+    grid-template-rows: 1fr;
     padding-bottom: var(--mobile-tab-bar-height);
     --fab-left: calc(16px + env(safe-area-inset-left, 0px));
     --fab-right: calc(16px + env(safe-area-inset-right, 0px));
@@ -1965,8 +2118,10 @@ a:focus:not(:focus-visible) {
 
   .beacon .beacon-main,
   .beacon--sidebar-left .beacon-main,
-  .beacon--sidebar-right .beacon-main {
+  .beacon--sidebar-right .beacon-main,
+  .beacon--nav-pill-bar .beacon-main {
     grid-column: 1 !important;
+    grid-row: 1;
   }
 
   /* Hide calendar sidebar on mobile — content is on dashboard */
@@ -2214,6 +2369,7 @@ a:focus:not(:focus-visible) {
   :root {
     --time-axis-width: 36px;
     --hour-height: 52px;
+    --mobile-tab-bar-height: 56px;
   }
 
   .header-family-name {

@@ -5,6 +5,7 @@ import {
   matchPersonColorRule,
   resolvePersonColor,
   resolveMemberColor,
+  resolveMemberMonogram,
   normalizeMembersColors,
   resolveEventColor,
 } from './calendar-colors';
@@ -64,6 +65,17 @@ describe('resolveMemberColor & normalizeMembersColors', () => {
       GURBAAZ_COLOR,
       GURNAAZ_COLOR,
     ]);
+  });
+
+  it('resolves Resident Glass family monograms without Gurbaaz/Gurnaaz collisions', () => {
+    expect(resolveMemberMonogram('Gurbaaz')).toBe('B');
+    expect(resolveMemberMonogram('Baaz')).toBe('B');
+    expect(resolveMemberMonogram('Gurnaaz')).toBe('N');
+    expect(resolveMemberMonogram('Naaz')).toBe('N');
+    expect(resolveMemberMonogram('Family')).toBe('F');
+    expect(resolveMemberMonogram('Navi')).toBe('Nv');
+    expect(resolveMemberMonogram('Preet')).toBe('P');
+    expect(resolveMemberMonogram('')).toBe('?');
   });
 });
 

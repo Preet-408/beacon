@@ -23,22 +23,13 @@ export function useDashboardTasks(connected: boolean, groceryListIds: string[] =
 
     async function fetchTasks() {
       try {
-        // Get the non-grocery HA todo entities
-        const states = await haFetch('/api/states') as Array<{ entity_id: string; state: string; attributes: Record<string, unknown> }>;
-
-        const todoEntities = states.filter(s => {
-          if (!s.entity_id.startsWith('todo.') || s.state === 'unavailable') return false;
-          const name = s.attributes.friendly_name as string || s.entity_id;
-          // Use groceryListIds if configured, otherwise fall back to keyword classification
-          if (groceryListIds.length > 0) {
-            return !groceryListIds.includes(s.entity_id);
-          }
-          return !isGroceryEntity(name);
-        });
+        // Get the non-grocery HA todo entities, prioritizing explicit task/to-do lists
+        const states = await haFetch('/api/states') as HaTodoState[];
+        const todoEntities = selectTaskTodoEntities(states, groceryListIds);
 
         // Fetch items from up to 3 task lists
         const items: Omit<DashboardTodoItem, 'userId'>[] = [];
-        for (const entity of todoEntities.slice(0, 3)) {
+        for (const entity of todoEntities) {
           try {
             const result = await callHaService('todo', 'get_items', {
               entity_id: entity.entity_id,
@@ -134,14 +125,66 @@ export function useDashboardTasks(connected: boolean, groceryListIds: string[] =
   return { items, toggleItem, users };
 }
 
+export interface HaTodoState {
+  entity_id: string;
+  state: string;
+  attributes: Record<string, unknown>;
+}
+
 const GROCERY_KEYWORDS = [
   'grocer', 'shopping', 'costco', 'walmart', 'target', 'store',
-  'pantry', 'fridge', 'freezer', 'inventory', 'meal',
+  'pantry', 'fridge', 'freezer', 'inventory', 'meal', 'supermarket', 'market',
 ];
 
-function isGroceryEntity(name: string): boolean {
-  const lower = name.toLowerCase();
-  return GROCERY_KEYWORDS.some(kw => lower.includes(kw));
+const WISHLIST_KEYWORDS = [
+  'wish list', 'wishlist', 'santa', 'gift list', 'christmas list',
+];
+
+const EXPLICIT_TASK_KEYWORDS = [
+  'to-do', 'to_do', 'todo', 'task', 'chore', 'errand',
+];
+
+/**
+ * Returns true when an HA todo entity represents a grocery/shopping list or a
+ * gift/Santa wish list rather than household tasks.
+ */
+export function isNonTaskTodoEntity(entityId: string, friendlyName?: string): boolean {
+  const combined = `${entityId} ${friendlyName ?? ''}`.toLowerCase();
+  if (GROCERY_KEYWORDS.some((kw) => combined.includes(kw))) return true;
+  if (WISHLIST_KEYWORDS.some((kw) => combined.includes(kw))) return true;
+  return false;
+}
+
+function isExplicitTaskList(entityId: string, friendlyName?: string): boolean {
+  // Every entity id starts with "todo.", so ignore the domain prefix.
+  const combined = `${entityId.replace(/^todo\./, "")} ${friendlyName ?? ''}`.toLowerCase();
+  return EXPLICIT_TASK_KEYWORDS.some((kw) => combined.includes(kw));
+}
+
+/**
+ * Selects up to 3 Home Assistant `todo.*` entities for the dashboard Tasks
+ * card. Always filters out unavailable lists, explicitly configured grocery
+ * lists, grocery/shopping lists by id or friendly name, and gift/wish lists,
+ * sorting explicit to-do/task lists first.
+ */
+export function selectTaskTodoEntities(
+  states: readonly HaTodoState[],
+  groceryListIds: readonly string[] = [],
+): HaTodoState[] {
+  const eligible = states.filter((s) => {
+    if (!s.entity_id.startsWith('todo.') || s.state === 'unavailable') return false;
+    if (groceryListIds.includes(s.entity_id)) return false;
+    const name = typeof s.attributes.friendly_name === 'string' ? s.attributes.friendly_name : '';
+    return !isNonTaskTodoEntity(s.entity_id, name);
+  });
+
+  return [...eligible]
+    .sort((a, b) => {
+      const aName = typeof a.attributes.friendly_name === 'string' ? a.attributes.friendly_name : '';
+      const bName = typeof b.attributes.friendly_name === 'string' ? b.attributes.friendly_name : '';
+      return Number(isExplicitTaskList(b.entity_id, bName)) - Number(isExplicitTaskList(a.entity_id, aName));
+    })
+    .slice(0, 3);
 }
 
 function isToday(iso: string): boolean {

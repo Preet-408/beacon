@@ -232,6 +232,48 @@
   width: 100%;
 }
 
+.dash-menu-empty-cta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.dash-menu-empty-cta:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.dash-menu-empty-cta-icon {
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.dash-menu-empty-cta-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.dash-menu-empty-cta-arrow {
+  font-size: 18px;
+  line-height: 1;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
 @media (max-width: 768px) {
   .meals-view {
     padding: 16px;
