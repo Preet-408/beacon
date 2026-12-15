@@ -45,7 +45,11 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
         const isSelected = selectedMemberFilter === member.id;
         const memberColor = resolveMemberColor(member);
         return (
-          <section key={member.id} className={`dash-member-col ${isSelected ? 'dash-member-col--selected' : ''}`}>
+          <section
+            key={member.id}
+            className={`dash-member-col ${isSelected ? 'dash-member-col--selected' : ''}`}
+            style={{ '--member-accent': memberColor } as React.CSSProperties}
+          >
             <button
               type="button"
               className="dash-member-header dash-member-header--clickable"

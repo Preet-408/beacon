@@ -81,6 +81,7 @@ const COPY = {
   showSeconds: { labelKey: 'settings.display.showSecondsLabel', descriptionKey: 'settings.display.showSecondsSublabel' },
   kioskMode: { labelKey: 'settings.display.kioskModeLabel', descriptionKey: 'settings.display.kioskModeSublabel' },
   kioskRevealGesture: { labelKey: 'settings.display.kioskRevealLabel', descriptionKey: 'settings.display.kioskRevealSublabel' },
+  showWallAdminControls: { labelKey: 'settings.display.wallAdminControlsLabel', descriptionKey: 'settings.display.wallAdminControlsSublabel' },
   guestPin: {
     labelKey: 'settings.display.guestPinLabel',
     description: '4-6 digits. Empty means guest mode is off. Guest mode limits what this Beacon screen shows. It is not a security boundary. Home Assistant and Beacon stay reachable on the network. Clearing or changing this PIN ends an active guest session, including one restored after reload.',

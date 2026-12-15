@@ -59,6 +59,14 @@ interface DashboardViewProps {
   grocyEnabled?: boolean;
   /** Home Assistant connection for the shopping card's Grocy list. */
   connected?: boolean;
+  /** Show the floating "Edit Dashboard" button when not currently editing. */
+  showEditToggle?: boolean;
+  /** Allow layout edit mode (false when kiosk is locked or guest mode is active). */
+  canEditDashboard?: boolean;
+  /** Start in edit mode (e.g. launched from Settings → Display). */
+  initialEditMode?: boolean;
+  /** Notifies the parent when dashboard edit mode enters or exits. */
+  onEditModeChange?: (editing: boolean) => void;
 }
 
 function GrocySidebarCards({ expiring, missing }: { expiring: boolean; missing: boolean }) {
@@ -107,11 +115,38 @@ export function DashboardView({
   homeSensors = [],
   grocyEnabled = false,
   connected = false,
+  showEditToggle,
+  canEditDashboard,
+  initialEditMode = false,
+  onEditModeChange,
 }: DashboardViewProps) {
   const { t } = useTranslation();
   const [now, setNow] = useState(new Date());
   const [selectedMemberFilter, setSelectedMemberFilter] = useState<string | null>(null);
-  const [editMode, setEditMode] = useState(false);
+  const allowEdit = canEditDashboard ?? !guestActive;
+  const allowEditToggle = showEditToggle ?? allowEdit;
+  const [editMode, setEditMode] = useState(initialEditMode && allowEdit);
+
+  const updateEditMode = useCallback((next: boolean) => {
+    const resolved = next && allowEdit;
+    setEditMode(resolved);
+    onEditModeChange?.(resolved);
+  }, [allowEdit, onEditModeChange]);
+
+  useEffect(() => {
+    if (initialEditMode && allowEdit) {
+      setEditMode(true);
+    }
+  }, [initialEditMode, allowEdit]);
+
+  useEffect(() => {
+    if (!allowEdit && editMode) {
+      setEditMode(false);
+      onEditModeChange?.(false);
+    }
+  }, [allowEdit, editMode, onEditModeChange]);
+
+  const showEditButton = editMode || (allowEditToggle && allowEdit);
 
   const toggleMemberFilter = (memberId: string) => {
     setSelectedMemberFilter((prev) => (prev === memberId ? null : memberId));
@@ -254,9 +289,11 @@ export function DashboardView({
   if (layout === 'classic') {
     return (
       <div className="dashboard dashboard--classic dashboard--advanced">
-        <button type="button" className="dash-edit-toggle" onClick={() => setEditMode((v) => !v)}>
-          {editMode ? t('common.done') : t('dashboard.editDashboard')}
-        </button>
+        {showEditButton && (
+          <button type="button" className="dash-edit-toggle" onClick={() => updateEditMode(!editMode)}>
+            {editMode ? t('common.done') : t('dashboard.editDashboard')}
+          </button>
+        )}
         <div className="dash-topbar-region">
           {(views.length > 1 || editMode) && (
             <DashboardViewTabs
@@ -301,9 +338,11 @@ export function DashboardView({
   return (
     <div className={`dashboard dashboard--${layout} dashboard--advanced`}>
       {/* ─── TOP BAR: Time + Date + Weather ─── */}
-      <button type="button" className="dash-edit-toggle" onClick={() => setEditMode((v) => !v)}>
-        {editMode ? t('common.done') : t('dashboard.editDashboard')}
-      </button>
+      {showEditButton && (
+        <button type="button" className="dash-edit-toggle" onClick={() => updateEditMode(!editMode)}>
+          {editMode ? t('common.done') : t('dashboard.editDashboard')}
+        </button>
+      )}
       <div className="dash-topbar-region">
         {(views.length > 1 || editMode) && (
           <DashboardViewTabs

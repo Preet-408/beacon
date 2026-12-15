@@ -42,6 +42,8 @@ interface VoiceAssistProps {
   getClient: () => HomeAssistantClient | null;
   onNavigate: (view: SidebarView) => void;
   onRefreshChores: () => void;
+  /** Show the keyboard text-command button. Hidden on locked/wall displays by default. */
+  showKeyboard?: boolean;
 }
 
 /**
@@ -54,6 +56,7 @@ export function VoiceAssist({
   getClient,
   onNavigate,
   onRefreshChores,
+  showKeyboard = true,
 }: VoiceAssistProps) {
   const { t } = useTranslation();
   const [micAvailable, setMicAvailable] = useState(false);
@@ -215,6 +218,12 @@ export function VoiceAssist({
     try { recognitionRef.current?.stop(); } catch { /* already stopped */ }
   }
 
+  if (!micAvailable && !showKeyboard && !open) {
+    return null;
+  }
+
+  if (!micAvailable && !showKeyboard && !open) return null;
+
   return (
     <div className={`voice-assist voice-assist--${placement}`}>
       {open && (
@@ -274,17 +283,19 @@ export function VoiceAssist({
             <Mic size={22} strokeWidth={1.75} />
           </button>
         )}
-        <button
-          type="button"
-          className="voice-assist-type"
-          aria-label={t('voice.typeCommand')}
-          onClick={() => {
-            setOpen(true);
-            setPhase((current) => (current === 'listening' || current === 'working' ? current : 'idle'));
-          }}
-        >
-          <Keyboard size={22} strokeWidth={1.75} />
-        </button>
+        {showKeyboard && (
+          <button
+            type="button"
+            className="voice-assist-type"
+            aria-label={t('voice.typeCommand')}
+            onClick={() => {
+              setOpen(true);
+              setPhase((current) => (current === 'listening' || current === 'working' ? current : 'idle'));
+            }}
+          >
+            <Keyboard size={22} strokeWidth={1.75} />
+          </button>
+        )}
       </div>
     </div>
   );

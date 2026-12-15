@@ -97,6 +97,9 @@ interface SettingsViewProps {
   calendars: Array<{ id: string; name: string; color?: string }>;
   // Kid Display
   onEnterFocusMode: (memberId: string) => void;
+  // Wall admin actions launched from Settings → Display
+  onOpenImport?: () => void;
+  onEditDashboard?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -306,6 +309,8 @@ export function SettingsView({
   onDisconnectAddon,
   calendars,
   onEnterFocusMode,
+  onOpenImport,
+  onEditDashboard,
 }: SettingsViewProps) {
   const { t } = useTranslation();
   const { setTheme: applyTheme } = useTheme();
@@ -2023,10 +2028,21 @@ export function SettingsView({
             <div className="settings-row-label">{t('settings.display.magicImportLabel')}</div>
             <div className="settings-row-sublabel">{t('settings.display.magicImportSublabel')}</div>
           </div>
-          <Toggle
-            checked={settings.magicImport}
-            onChange={(v) => onUpdateSettings({ magicImport: v })}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {settings.magicImport && onOpenImport && (
+              <button
+                type="button"
+                className="settings-btn"
+                onClick={onOpenImport}
+              >
+                {t('settings.display.openImportAction')}
+              </button>
+            )}
+            <Toggle
+              checked={settings.magicImport}
+              onChange={(v) => onUpdateSettings({ magicImport: v })}
+            />
+          </div>
         </div>
         <div className="settings-row">
           <div>
@@ -2156,6 +2172,31 @@ export function SettingsView({
             onChange={(v) => onUpdateSettings({ kioskRevealGesture: v })}
           />
         </div>
+        <div className="settings-row">
+          <div>
+            <div className="settings-row-label">{t('settings.display.wallAdminControlsLabel')}</div>
+            <div className="settings-row-sublabel">{t('settings.display.wallAdminControlsSublabel')}</div>
+          </div>
+          <Toggle
+            checked={settings.showWallAdminControls}
+            onChange={(v) => onUpdateSettings({ showWallAdminControls: v })}
+          />
+        </div>
+        {settings.advancedDashboard && onEditDashboard && (
+          <div className="settings-row">
+            <div>
+              <div className="settings-row-label">{t('settings.display.editDashboardLabel')}</div>
+              <div className="settings-row-sublabel">{t('settings.display.editDashboardSublabel')}</div>
+            </div>
+            <button
+              type="button"
+              className="settings-btn"
+              onClick={onEditDashboard}
+            >
+              {t('dashboard.editDashboard')}
+            </button>
+          </div>
+        )}
       </div>
 
       <h2 className="settings-section-title" style={{ marginTop: 32 }}>{t('settings.display.guestModeTitle')}</h2>
