@@ -94,6 +94,32 @@
   padding-top: 16px;
 }
 
+.dashboard--compact .dash-sidebar-stack {
+  flex: none;
+  height: auto;
+  padding: 0;
+  overflow: visible;
+}
+
+.dashboard--compact .dash-sidebar-stack-item,
+.dashboard--compact .dash-sidebar-stack-item:last-child {
+  flex: none;
+  min-height: auto;
+}
+
+.dashboard--compact .dash-sidebar-stack-item > .dash-sidebar-section {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.dashboard--compact .dash-card-scroll {
+  flex: none;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
 /* Compact already stacks via the new default flex column */
 
 /* Wraps the topbar region's card(s) + view tabs so it's a single grid item
@@ -309,6 +335,118 @@
 .dash-sidebar-section {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+}
+
+/* Keep legacy non-advanced right rail bounded to the viewport row on desktop,
+   matching the member columns' top and bottom edges. */
+.dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
+  overflow: hidden;
+}
+
+.dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:last-child {
+  flex: 1 1 0;
+  min-height: min(148px, 35%);
+}
+
+.dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:not(:has(.dash-card-scroll)) {
+  overflow-y: auto;
+}
+
+/* Non-edit right-rail stack rendered by DashboardGridStack for region="sidebar".
+   Sizes cards to their content and bounds the last card to the bottom edge of
+   the member columns, scrolling internally with edge fades when tall. */
+.dash-sidebar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.dash-classic-sidebar > .dash-sidebar-stack {
+  padding: 0;
+}
+
+.dash-sidebar-stack-item {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.dash-sidebar-stack-item:last-child {
+  flex: 1 1 0;
+  min-height: min(148px, 35%);
+}
+
+.dash-sidebar-stack-item > .dash-sidebar-section {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.dash-sidebar-stack-item > .dash-sidebar-section:not(:has(.dash-card-scroll)) {
+  overflow-y: auto;
+}
+
+/* Scrollable body inside right-rail cards with glass-safe mask fades. */
+.dash-card-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.dash-card-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.dash-card-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dash-card-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.dash-card-scroll-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-card-scroll-content > .task-checklist,
+.dash-card-scroll-content > .task-groups {
+  flex: none;
+  min-height: auto;
+  overflow-y: visible;
+}
+
+.dash-card-scroll--fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent 100%);
+}
+
+.dash-card-scroll--fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 20px, #000 100%);
+}
+
+.dash-card-scroll--fade-top.dash-card-scroll--fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 20px, #000 calc(100% - 28px), transparent 100%);
 }
 
 /* Menu widget */
@@ -369,6 +507,11 @@
   letter-spacing: 0.08em;
   color: var(--text-muted);
   margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.dash-menu-plan {
+  flex-shrink: 0;
 }
 
 /* ─── SHARED: Section title, events list, event cards ─── */
@@ -754,6 +897,43 @@
     flex: none;
     min-height: auto;
     overflow: visible;
+  }
+
+  .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
+    overflow: visible;
+  }
+
+  .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section,
+  .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:last-child {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  .dash-sidebar-stack {
+    flex: none;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .dash-sidebar-stack-item,
+  .dash-sidebar-stack-item:last-child {
+    flex: none;
+    min-height: auto;
+  }
+
+  .dash-sidebar-stack-item > .dash-sidebar-section {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .dash-card-scroll {
+    flex: none;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .dashboard-events-scroll {
@@ -1223,7 +1403,18 @@
 }
 
 .dash-gridstack-wrapper--sidebar {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dash-gridstack-wrapper--sidebar .dash-gridstack-item-inner > .dash-sidebar-section {
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dash-gridstack-wrapper--sidebar .dash-gridstack-item-inner > .dash-sidebar-section:not(:has(.dash-card-scroll)) {
+  overflow-y: auto;
 }
 
 .dash-gridstack-wrapper--topbar .grid-stack {

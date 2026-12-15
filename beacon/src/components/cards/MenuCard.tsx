@@ -5,6 +5,7 @@ import { MEAL_TYPES, MealType } from '../../types/meals';
 import { useTranslation } from '../../i18n';
 import { MealSlotEditor } from '../meals/MealSlotEditor';
 import { MealieMealRow } from '../meals/MealieMealRow';
+import { CardScrollArea } from './CardScrollArea';
 
 const MEAL_ICONS: Record<MealType, string> = {
   Breakfast: '🌅',
@@ -22,66 +23,68 @@ export function MenuCard({ context }: DashboardCardProps) {
   const mealTypeLabel = (mealType: MealType) => t(`meals.${mealType.toLowerCase()}` as 'meals.breakfast');
 
   return (
-    <section className="dash-sidebar-section">
+    <section className="dash-sidebar-section dash-sidebar-section--menu">
       <h3 className="dash-sidebar-heading">{t('dashboard.menu')}</h3>
-      <ul className="dash-menu-list">
-        {MEAL_TYPES.map((mealType) => {
-          const meal = todaysMenu.meals.find((entry) => entry.meal_type === mealType);
-          const overlays = mealieMeals.filter((entry) => (
-            entry.meal_type === mealType && mealieEntryCoversDay(entry, todaysMenu.date)
-          ));
-          const open = editing === mealType;
-          return (
-            <li key={mealType} className="dash-menu-item">
-              <button
-                type="button"
-                className="dash-menu-button"
-                onClick={() => setEditing(open ? null : mealType)}
-                aria-label={meal
-                  ? `${t('meals.editMeal')} ${mealTypeLabel(mealType)} ${meal.name}`
-                  : `${t('meals.addMeal')} ${mealTypeLabel(mealType)}`}
-              >
-                <span className="dash-menu-icon">{MEAL_ICONS[mealType]}</span>
-                <span className="dash-menu-info">
-                  <span className="dash-menu-type">{mealTypeLabel(mealType)}</span>
-                  <span className={`dash-menu-name${meal ? '' : ' dash-menu-name--empty'}`}>
-                    {meal?.name || t('meals.addMeal')}
+      <CardScrollArea>
+        <ul className="dash-menu-list">
+          {MEAL_TYPES.map((mealType) => {
+            const meal = todaysMenu.meals.find((entry) => entry.meal_type === mealType);
+            const overlays = mealieMeals.filter((entry) => (
+              entry.meal_type === mealType && mealieEntryCoversDay(entry, todaysMenu.date)
+            ));
+            const open = editing === mealType;
+            return (
+              <li key={mealType} className="dash-menu-item">
+                <button
+                  type="button"
+                  className="dash-menu-button"
+                  onClick={() => setEditing(open ? null : mealType)}
+                  aria-label={meal
+                    ? `${t('meals.editMeal')} ${mealTypeLabel(mealType)} ${meal.name}`
+                    : `${t('meals.addMeal')} ${mealTypeLabel(mealType)}`}
+                >
+                  <span className="dash-menu-icon">{MEAL_ICONS[mealType]}</span>
+                  <span className="dash-menu-info">
+                    <span className="dash-menu-type">{mealTypeLabel(mealType)}</span>
+                    <span className={`dash-menu-name${meal ? '' : ' dash-menu-name--empty'}`}>
+                      {meal?.name || t('meals.addMeal')}
+                    </span>
                   </span>
-                </span>
-              </button>
-              {overlays.map((overlay, index) => (
-                <MealieMealRow
-                  key={`${overlay.date}-${overlay.name}-${overlay.mealie_url ?? index}`}
-                  name={overlay.name}
-                  url={overlay.mealie_url}
-                />
-              ))}
-              {open && mealPlan && (
-                <MealSlotEditor
-                  date={todaysMenu.date}
-                  mealType={mealType}
-                  entry={meal}
-                  recipes={mealPlan.recipes}
-                  onSave={mealPlan.upsertMeal}
-                  onDelete={meal
-                    ? () => mealPlan.deleteMeal({
-                      date: todaysMenu.date,
-                      meal_type: mealType,
-                      id: meal.id,
-                    })
-                    : undefined}
-                  onSaveRecipe={mealPlan.saveRecipe}
-                  onAddIngredients={mealPlan.addIngredients}
-                  onClose={() => setEditing(null)}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {mealieUnavailable && (
-        <p className="meals-mealie-note">{t('meals.mealieUnavailable')}</p>
-      )}
+                </button>
+                {overlays.map((overlay, index) => (
+                  <MealieMealRow
+                    key={`${overlay.date}-${overlay.name}-${overlay.mealie_url ?? index}`}
+                    name={overlay.name}
+                    url={overlay.mealie_url}
+                  />
+                ))}
+                {open && mealPlan && (
+                  <MealSlotEditor
+                    date={todaysMenu.date}
+                    mealType={mealType}
+                    entry={meal}
+                    recipes={mealPlan.recipes}
+                    onSave={mealPlan.upsertMeal}
+                    onDelete={meal
+                      ? () => mealPlan.deleteMeal({
+                        date: todaysMenu.date,
+                        meal_type: mealType,
+                        id: meal.id,
+                      })
+                      : undefined}
+                    onSaveRecipe={mealPlan.saveRecipe}
+                    onAddIngredients={mealPlan.addIngredients}
+                    onClose={() => setEditing(null)}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {mealieUnavailable && (
+          <p className="meals-mealie-note">{t('meals.mealieUnavailable')}</p>
+        )}
+      </CardScrollArea>
       {onPlanMeals && (
         <button type="button" className="dash-menu-plan" onClick={onPlanMeals}>
           {t('meals.planWeek')}
