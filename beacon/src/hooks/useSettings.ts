@@ -116,6 +116,8 @@ export interface BeaconSettings {
   kioskMode: boolean;
   /** When kiosk mode is on, the corner gesture can temporarily reveal navigation. */
   kioskRevealGesture: boolean;
+  /** Show Edit Dashboard, Import, and the command keyboard button on the wall display. Off by default. */
+  showWallAdminControls: boolean;
   /**
    * 4–6 digit PIN that starts guest mode from the corner gesture. Empty means
    * guest mode is off. Guest mode limits what this screen shows. It is not a
@@ -241,6 +243,7 @@ function buildDefaults(): BeaconSettings {
     showSeconds: false,
     kioskMode: false,
     kioskRevealGesture: true,
+    showWallAdminControls: false,
     guestPin: '',
     guestTimeoutHours: 4,
     voiceButton: true,

@@ -36,6 +36,7 @@ describe('EventCard', () => {
     const card = container.querySelector('.event-card') as HTMLElement;
     expect(card.style.backgroundColor).toBe('rgb(187, 247, 208)'); // #bbf7d0 sage pastel
     expect(card.style.borderLeft).toBe('4px solid rgb(16, 185, 129)'); // #10b981 sage
+    expect(card.style.getPropertyValue('--event-accent')).toBe('#10b981');
   });
 
   it('renders a custom hex color that is not one of the 4 category colors, rather than falling back to gray', () => {

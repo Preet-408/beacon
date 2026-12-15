@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { format, parseISO } from 'date-fns';
 import { CalendarEvent, getPastelColor, getFullColor } from '../types';
 import { useTranslation } from '../i18n';
@@ -23,7 +24,8 @@ export function EventCard({ event, onClick }: EventCardProps) {
       style={{
         backgroundColor: pastel,
         borderLeft: `4px solid ${full}`,
-      }}
+        '--event-accent': full,
+      } as CSSProperties}
       onClick={onClick ? () => onClick(event) : undefined}
       role={onClick ? 'button' : undefined}
       tabIndex={onClick ? 0 : undefined}

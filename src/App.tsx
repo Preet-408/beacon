@@ -59,7 +59,8 @@ import { loadProtectedRuntimeConfig } from './api/runtime-config';
 import { I18nContext, createI18n } from './i18n';
 import { HiddenCornerGesture } from './components/HiddenCornerGesture';
 import { GuestBadge } from './components/GuestBadge';
-import { kioskHotCorner, kioskNavVisible, shouldOfferKioskGesture } from './display/hidden-gesture';
+import { kioskHotCorner, shouldOfferKioskGesture } from './display/hidden-gesture';
+import { resolveWallChromeVisibility } from './display/kiosk-chrome';
 import { filterCalendarsForGuest, filterEventsForGuest, guestCanSee, guestMayMutateEvent, guestPinConfigured } from './display/guest-mode';
 import { checklistCompletedIds, checklistGuestCheckedIds, planChecklistToggle } from './display/checklist-completion';
 import { ToastHost } from './components/ToastHost';
@@ -358,6 +359,7 @@ function BeaconApp() {
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [dashboardEditRequested, setDashboardEditRequested] = useState(false);
   const [prefillDate, setPrefillDate] = useState<string | null>(null);
   const [prefillTime, setPrefillTime] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<SidebarView>(() =>
@@ -738,6 +740,18 @@ function BeaconApp() {
     setShowLeaderboard(false);
   }, []);
 
+  const handleStartDashboardEdit = useCallback(() => {
+    setShowLeaderboard(false);
+    setDashboardEditRequested(true);
+    setActiveView('dashboard');
+  }, []);
+
+  useEffect(() => {
+    if (activeView !== 'dashboard' && dashboardEditRequested) {
+      setDashboardEditRequested(false);
+    }
+  }, [activeView, dashboardEditRequested]);
+
   // Family check-offs on these lists still use the first member. A guest
   // check-off uses the chore's assignee and the same `by: 'guest'` marker
   // as the Chores screen. An unassigned guest check-off has no member.
@@ -824,9 +838,25 @@ function BeaconApp() {
   }, [settings.kioskMode, kioskNavRevealed, guest.active, focusMemberId]);
 
   const sidebarPos = settings.sidebarPosition || 'left';
-  const showNav = kioskNavVisible(settings.kioskMode, settings.kioskRevealGesture, kioskNavRevealed);
+  const wallChrome = resolveWallChromeVisibility({
+    kioskMode: settings.kioskMode,
+    kioskNavRevealed,
+    kioskRevealGesture: settings.kioskRevealGesture,
+    guestActive: guest.active,
+    showWallAdminControls: settings.showWallAdminControls,
+    advancedDashboard: settings.advancedDashboard,
+    magicImport: settings.magicImport,
+    voiceButton: settings.voiceButton,
+  });
+  const showNav = wallChrome.navUnlocked;
   const offerKioskGesture = shouldOfferKioskGesture(settings.kioskMode, settings.kioskRevealGesture);
   const offerGuestGesture = guestPinConfigured(settings.guestPin) || guest.active;
+
+  useEffect(() => {
+    if (!wallChrome.canOpenImportModal && showImport) {
+      setShowImport(false);
+    }
+  }, [wallChrome.canOpenImportModal, showImport]);
   const nightMode = (
     <NightMode
       active={nightActive}
@@ -862,12 +892,13 @@ function BeaconApp() {
   }
 
   // Kid Display mode: replace the entire shell (same pattern as onboarding)
-  const voiceControl = settings.voiceButton ? (
+  const voiceControl = wallChrome.showVoiceControl ? (
     <VoiceAssist
       placement={showNav ? (sidebarPos === 'right' ? 'sidebar-right' : sidebarPos === 'bottom' ? 'sidebar-bottom' : 'sidebar-left') : 'kiosk'}
       getClient={client}
       onNavigate={handleChangeView}
       onRefreshChores={() => { void refreshChores(); }}
+      showKeyboard={wallChrome.showVoiceKeyboard}
     />
   ) : null;
 
@@ -898,12 +929,13 @@ function BeaconApp() {
           onEnterGuest={guest.enter}
           onExitGuest={guest.exit}
         />
-        {settings.voiceButton && (
+        {settings.voiceButton && !guest.active && (
           <VoiceAssist
             placement="kiosk"
             getClient={client}
             onNavigate={handleChangeView}
             onRefreshChores={() => { void refreshChores(); }}
+            showKeyboard={false}
           />
         )}
         <IntercomCall />
@@ -986,6 +1018,12 @@ function BeaconApp() {
               homeSensors={settings.homeSensors}
               grocyEnabled={settings.grocyEnabled}
               connected={connected}
+              showEditToggle={wallChrome.showEditDashboardToggle}
+              canEditDashboard={wallChrome.canEditDashboard}
+              initialEditMode={dashboardEditRequested}
+              onEditModeChange={(editing) => {
+                if (!editing) setDashboardEditRequested(false);
+              }}
             />
             <OmniAdd
               onAddEvent={handleAddEvent}
@@ -995,10 +1033,10 @@ function BeaconApp() {
               onNavigateTimer={() => setActiveView('timer')}
               sidebarPosition={sidebarPos}
             />
-            {settings.magicImport && !settings.kioskMode && guest.canSee('magicImport') && (
+            {wallChrome.showFloatingImport && (
               <button
                 type="button"
-                className={`settings-btn settings-btn--primary magic-import-launch${settings.voiceButton ? ' magic-import-launch--beside-voice' : ''}`}
+                className={`settings-btn settings-btn--primary magic-import-launch${wallChrome.showVoiceControl ? ' magic-import-launch--beside-voice' : ''}`}
                 onClick={() => setShowImport(true)}
               >
                 {t('import.open')}
@@ -1046,6 +1084,8 @@ function BeaconApp() {
             onDisconnectAddon={getAddonBaseUrl() ? switchConnectionMode : undefined}
             calendars={calendars}
             onEnterFocusMode={handleEnterFocusMode}
+            onOpenImport={wallChrome.canOpenImportModal ? () => setShowImport(true) : undefined}
+            onEditDashboard={wallChrome.canEditDashboard ? handleStartDashboardEdit : undefined}
           />
         ) : activeView === 'meals' ? (
           <MealsView
@@ -1096,7 +1136,7 @@ function BeaconApp() {
                 )}
               </div>
               <div className="header-right">
-                {settings.magicImport && !settings.kioskMode && guest.canSee('magicImport') && (
+                {wallChrome.showCalendarImport && (
                   <button
                     type="button"
                     className="settings-btn magic-import-header-btn"
@@ -1192,7 +1232,7 @@ function BeaconApp() {
         />
       )}
 
-      {showImport && settings.magicImport && !settings.kioskMode && (
+      {showImport && wallChrome.canOpenImportModal && (
         <MagicImportModal
           calendars={screenCalendars}
           members={members}
