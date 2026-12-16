@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const dashboardCss = readFileSync(new URL('./dashboard.css', import.meta.url), 'utf8');
-const beaconCss = readFileSync(new URL('./beacon.css', import.meta.url), 'utf8');
-const mealsCss = readFileSync(new URL('./meals.css', import.meta.url), 'utf8');
-const themeBaseCss = readFileSync(new URL('./theme-base.css', import.meta.url), 'utf8');
+const dashboardCss = readFileSync(path.resolve(__dirname, 'dashboard.css'), 'utf8');
+const beaconCss = readFileSync(path.resolve(__dirname, 'beacon.css'), 'utf8');
+const mealsCss = readFileSync(path.resolve(__dirname, 'meals.css'), 'utf8');
+const themeBaseCss = readFileSync(path.resolve(__dirname, 'theme-base.css'), 'utf8');
 
 describe('Resident Glass dashboard layout regression guards (R23A)', () => {
   it('widens the desktop right rail and uses minmax(0, 1fr) so chores stay readable without pushing tracks wider', () => {
