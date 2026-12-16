@@ -192,9 +192,9 @@ a:focus:not(:focus-visible) {
   }
 }
 
-/* Horizontal top pill bar mode (Resident Glass desktop/tablet) */
+/* Horizontal top pill bar mode (HA ingress / iframe / wall-kiosk desktop & tablet) */
 .beacon.beacon--nav-pill-bar,
-.beacon--ingress.beacon--nav-pill-bar {
+.beacon.beacon--ingress.beacon--nav-pill-bar {
   grid-template-columns: 1fr;
   grid-template-rows: auto 1fr;
   --sidebar-width: 0px;
@@ -205,141 +205,8 @@ a:focus:not(:focus-visible) {
   grid-row: 2;
 }
 
-.sidebar--pill-bar {
-  grid-column: 1;
-  grid-row: 1;
-  height: auto;
-  width: 100%;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 32px 0;
-  background: transparent;
-  border: none !important;
-  overflow: visible;
-  z-index: 30;
-}
-
 .beacon--nav-pill-bar .dashboard {
   padding-top: 12px;
-}
-
-.sidebar-pill-track {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  min-width: 0;
-}
-
-.sidebar-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  font-size: 0.84rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  transition: background var(--transition), color var(--transition);
-}
-
-.sidebar-pill:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.sidebar-pill--active {
-  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.sidebar-pill-more-wrap {
-  position: relative;
-}
-
-.sidebar-pill-more-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  min-width: 196px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  z-index: 60;
-}
-
-.sidebar-pill-more-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 12px;
-  border-radius: var(--radius-md);
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--text-primary);
-  text-align: left;
-  transition: background var(--transition), color var(--transition);
-}
-
-.sidebar-pill-more-item:hover {
-  background: var(--bg-hover);
-}
-
-.sidebar-pill-more-item--active {
-  color: var(--color-brand-text, var(--accent, #3b82f6));
-}
-
-.sidebar-pill-more-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.sidebar-pill-more-icon svg {
-  width: 17px;
-  height: 17px;
-}
-
-.sidebar-pill-settings {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  color: var(--text-secondary);
-  flex-shrink: 0;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
-}
-
-.sidebar-pill-settings:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.sidebar-pill-settings--active {
-  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
-  color: var(--text-primary);
 }
 
 .beacon--sidebar-bottom,
@@ -619,6 +486,147 @@ a:focus:not(:focus-visible) {
   border-radius: 0 3px 3px 0;
 }
 
+/* Horizontal top pill bar overrides `.sidebar` rail geometry cleanly */
+.sidebar.sidebar--pill-bar {
+  grid-column: 1;
+  grid-row: 1;
+  height: auto;
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 32px 0;
+  background: transparent;
+  border: none !important;
+  overflow: visible;
+  z-index: 30;
+}
+
+.sidebar-pill-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+
+.sidebar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sidebar-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-pill--active {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-pill-more-wrap {
+  position: relative;
+}
+
+.sidebar-pill-more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  min-width: 196px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+}
+
+.sidebar-pill-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-align: left;
+  transition: background var(--transition), color var(--transition);
+}
+
+.sidebar-pill-more-item:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar-pill-more-item--active {
+  color: var(--color-brand-text, var(--accent, #3b82f6));
+}
+
+.sidebar-pill-more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.sidebar-pill-more-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.sidebar-pill-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sidebar-pill-settings {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.sidebar-pill-settings:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-pill-settings--active {
+  background: color-mix(in srgb, var(--accent, #3b82f6) 16%, transparent);
+  color: var(--text-primary);
+}
+
 /* --- Filter Bar (above calendar) --- */
 .filter-bar {
   padding: 8px 16px 0;
@@ -779,6 +787,10 @@ a:focus:not(:focus-visible) {
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+.beacon:not(.beacon--nav-pill-bar) .calendar-sidebar {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
 }
 
 .cal-sidebar-heading {
@@ -2456,18 +2468,18 @@ a:focus:not(:focus-visible) {
 }
 
 /* --- HA Ingress mode --- */
-/* Beacon sidebar should show alongside HA's sidebar.
-   The ingress iframe already gets the space after HA's sidebar,
-   so Beacon's sidebar just needs to be slightly narrower. */
-.beacon--ingress {
+/* In pill-bar mode (default inside HA ingress), the left rail collapses to a
+   compact top pill bar (`--sidebar-width: 0px`, `grid-template-columns: 1fr`).
+   Only apply the narrower 52px rail when not in pill-bar mode. */
+.beacon--ingress:not(.beacon--nav-pill-bar) {
   --sidebar-width: 52px;
 }
 
-.beacon--ingress.beacon--sidebar-left {
+.beacon--ingress.beacon--sidebar-left:not(.beacon--nav-pill-bar) {
   grid-template-columns: 52px 1fr;
 }
 
-.beacon--ingress.beacon--sidebar-right {
+.beacon--ingress.beacon--sidebar-right:not(.beacon--nav-pill-bar) {
   grid-template-columns: 1fr 52px;
 }
 

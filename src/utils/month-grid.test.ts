@@ -6,6 +6,8 @@ import {
   MONTH_GRID_DAYS,
   bucketEventsByLocalDay,
   buildMonthGrid,
+  eventCoversLocalDay,
+  eventLocalDayRange,
   eventOccupiedDayKeys,
   isInDisplayedMonth,
 } from './month-grid';
@@ -198,6 +200,32 @@ describe('eventOccupiedDayKeys / bucketEventsByLocalDay', () => {
       expect(buckets.get('2026-03-07')?.map((item) => item.id)).toEqual(['flight']);
       expect(buckets.get('2026-03-08')?.map((item) => item.id)).toEqual(['flight']);
       expect(buckets.get('2026-03-09')).toEqual([]);
+    } finally {
+      if (previousTz === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTz;
+    }
+  });
+
+  it('keeps UTC-midnight all-day events anchored to their calendar dates in negative UTC offsets', () => {
+    const previousTz = process.env.TZ;
+    process.env.TZ = 'America/Los_Angeles';
+    try {
+      const multiDay = event({
+        id: 'campus-week',
+        title: 'SJ Campus - Step Up / Preview Days',
+        start: '2026-12-14T00:00:00Z',
+        end: '2026-12-18T00:00:00Z',
+        allDay: true,
+      });
+      expect(eventLocalDayRange(multiDay)).toEqual({
+        startKey: '2026-12-14',
+        lastInclusiveKey: '2026-12-17',
+      });
+      expect(eventCoversLocalDay(multiDay, '2026-12-13')).toBe(false);
+      expect(eventCoversLocalDay(multiDay, '2026-12-14')).toBe(true);
+      expect(eventCoversLocalDay(multiDay, '2026-12-15')).toBe(true);
+      expect(eventCoversLocalDay(multiDay, '2026-12-17')).toBe(true);
+      expect(eventCoversLocalDay(multiDay, '2026-12-18')).toBe(false);
     } finally {
       if (previousTz === undefined) delete process.env.TZ;
       else process.env.TZ = previousTz;

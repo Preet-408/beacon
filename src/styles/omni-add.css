@@ -124,13 +124,13 @@
   z-index: 1;
 }
 
-/* Scale up FAB on large displays */
+/* Scale up floating FAB on large displays (keep header trigger compact) */
 @media (min-width: 1400px) {
-  .omni-add-fab {
+  .omni-add:not(.omni-add--header) .omni-add-fab {
     width: 72px;
     height: 72px;
   }
-  .omni-add-fab-icon {
+  .omni-add:not(.omni-add--header) .omni-add-fab-icon {
     font-size: 2.2rem;
   }
 }
@@ -179,8 +179,88 @@
 }
 
 @media (max-width: 480px) {
-  .omni-add-fab {
+  .omni-add:not(.omni-add--header) .omni-add-fab {
     width: 48px;
     height: 48px;
   }
+}
+
+/* ---- Header-docked placement (wall kiosk / HA ingress top pill bar) ---- */
+@media (min-width: 769px) {
+  .omni-add--mobile-only {
+    display: none;
+  }
+}
+
+.omni-add--header {
+  position: relative;
+  bottom: auto;
+  right: auto;
+  z-index: 65;
+  gap: 0;
+  pointer-events: auto;
+}
+
+.omni-add--header .omni-add-fab {
+  width: 38px;
+  height: 38px;
+  box-shadow: var(--shadow-sm);
+}
+
+.omni-add--header .omni-add-fab-icon {
+  font-size: 1.35rem;
+}
+
+.omni-add--header .omni-add-actions {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 184px;
+  padding: 6px;
+  gap: 2px;
+  align-items: stretch;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-6px);
+}
+
+.omni-add--header.omni-add--expanded .omni-add-actions {
+  transform: translateY(0);
+}
+
+.omni-add--header .omni-add-action {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  transform: none;
+  transition: opacity 150ms ease, background 150ms ease;
+  transition-delay: 0ms;
+}
+
+.omni-add--header .omni-add-action:hover {
+  background: var(--bg-hover);
+}
+
+.omni-add--header .omni-add-action-icon {
+  width: 28px;
+  height: 28px;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--accent, #3b82f6) 14%, transparent);
+}
+
+.omni-add--header .omni-add-action-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.omni-add--header .omni-add-action-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-shadow: none;
 }

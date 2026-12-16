@@ -26,6 +26,8 @@ export interface BeaconConfig {
   screen_saver_timeout: number;
   /** Clock, photos, or photos with a clock. Missing and unknown values are clock. */
   screen_saver_mode: ScreenSaverMode;
+  /** Optional extra calendar/event exclude patterns for dashboard family columns. */
+  excluded_calendar_patterns?: string[];
 }
 
 declare global {
@@ -41,6 +43,13 @@ export function getConfig(): BeaconConfig {
 
   const runtime = window.__BEACON_CONFIG__ ?? {};
 
+  const envExcludes = typeof import.meta.env.VITE_EXCLUDED_CALENDAR_PATTERNS === 'string'
+    ? import.meta.env.VITE_EXCLUDED_CALENDAR_PATTERNS.split(',').map((s: string) => s.trim()).filter(Boolean)
+    : undefined;
+  const excludedCalendarPatterns = Array.isArray(runtime.excluded_calendar_patterns)
+    ? runtime.excluded_calendar_patterns.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+    : envExcludes;
+
   cached = {
     ha_url: runtime.ha_url ?? import.meta.env.VITE_HA_URL ?? '',
     ha_token: runtime.ha_token || import.meta.env.VITE_HA_TOKEN || '',
@@ -55,6 +64,9 @@ export function getConfig(): BeaconConfig {
     screen_saver_mode: normalizeScreenSaverMode(
       runtime.screen_saver_mode ?? import.meta.env.VITE_SCREEN_SAVER_MODE,
     ),
+    ...(excludedCalendarPatterns && excludedCalendarPatterns.length > 0
+      ? { excluded_calendar_patterns: excludedCalendarPatterns }
+      : {}),
   };
 
   return cached;

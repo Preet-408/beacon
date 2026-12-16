@@ -10,6 +10,7 @@ export const MONTH_GRID_DAYS = MONTH_GRID_WEEKS * 7;
 export const MONTH_VISIBLE_CHIPS = 3;
 
 const BARE_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MIDNIGHT_ISO_DATE = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.0+)?(?:Z|[+-]\d{2}:?\d{2})?$/i;
 
 export interface MonthGrid {
   /** Local midnight on the first day of the displayed month. */
@@ -59,6 +60,64 @@ export function isLocalMidnight(value: string): boolean {
     && instant.getMilliseconds() === 0;
 }
 
+function allDayDateKey(value: string): string {
+  const trimmed = value.trim();
+  if (BARE_DATE.test(trimmed)) return trimmed;
+  const midnightIso = MIDNIGHT_ISO_DATE.exec(trimmed);
+  if (midnightIso) return midnightIso[1];
+  return localDayKey(trimmed);
+}
+
+function isAllDayExclusiveEnd(value: string): boolean {
+  const trimmed = value.trim();
+  return BARE_DATE.test(trimmed) || MIDNIGHT_ISO_DATE.test(trimmed) || isLocalMidnight(trimmed);
+}
+
+/**
+ * Inclusive `[startKey, lastInclusiveKey]` local day bounds for an event.
+ *
+ * - All-day events preserve bare dates (`YYYY-MM-DD`) and midnight ISO dates
+ *   (`YYYY-MM-DDT00:00:00Z`) without shifting backwards in negative UTC offsets,
+ *   and treat midnight/bare `end` as exclusive per Home Assistant / iCalendar.
+ * - Timed events use local-timezone day bounds and exclude an `end` instant
+ *   that falls exactly on local midnight.
+ */
+export function eventLocalDayRange(
+  event: { start: string; end: string; allDay?: boolean },
+): { startKey: string; lastInclusiveKey: string } | null {
+  const startKey = event.allDay ? allDayDateKey(event.start) : localDayKey(event.start);
+  if (!startKey) return null;
+  const endKey = event.end
+    ? (event.allDay ? allDayDateKey(event.end) : localDayKey(event.end))
+    : '';
+
+  let lastInclusiveKey = startKey;
+  if (endKey && endKey > startKey) {
+    const exclusiveEnd = event.allDay
+      ? isAllDayExclusiveEnd(event.end)
+      : isLocalMidnight(event.end);
+    lastInclusiveKey = exclusiveEnd ? shiftDayKey(endKey, -1) : endKey;
+    if (!lastInclusiveKey || lastInclusiveKey < startKey) lastInclusiveKey = startKey;
+  }
+
+  return { startKey, lastInclusiveKey };
+}
+
+/**
+ * True when `event` covers the given local `YYYY-MM-DD` day key, including
+ * single-day all-day, multi-day all-day (exclusive end), and multi-day timed
+ * spans in local timezone bounds.
+ */
+export function eventCoversLocalDay(
+  event: { start: string; end: string; allDay?: boolean },
+  dayKey: string,
+): boolean {
+  if (!dayKey) return false;
+  const range = eventLocalDayRange(event);
+  if (!range) return false;
+  return range.startKey <= dayKey && dayKey <= range.lastInclusiveKey;
+}
+
 /**
  * Inclusive local day keys an event occupies.
  *
@@ -68,15 +127,9 @@ export function isLocalMidnight(value: string): boolean {
  * belongs to the previous day. A zero-length range still occupies the start day.
  */
 export function eventOccupiedDayKeys(event: { start: string; end: string; allDay?: boolean }): string[] {
-  const startKey = localDayKey(event.start);
-  if (!startKey) return [];
-  const endKey = localDayKey(event.end);
-
-  let lastInclusive = startKey;
-  if (endKey && endKey > startKey) {
-    lastInclusive = isLocalMidnight(event.end) ? shiftDayKey(endKey, -1) : endKey;
-    if (!lastInclusive || lastInclusive < startKey) lastInclusive = startKey;
-  }
+  const range = eventLocalDayRange(event);
+  if (!range) return [];
+  const { startKey, lastInclusiveKey: lastInclusive } = range;
 
   const keys: string[] = [];
   let cursor = startKey;

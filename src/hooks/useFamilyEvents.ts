@@ -3,7 +3,15 @@ import { startOfDay } from 'date-fns';
 import { localDayKey } from '../api/date-keys';
 import { CalendarEvent } from '../types';
 import { FamilyMember } from '../types/family';
-import { eventOccupiedDayKeys } from '../utils/month-grid';
+import {
+  isApplianceScheduleCalendar,
+  isExcludedCalendarEvent,
+  resolveCalendarExcludeConfig,
+  type CalendarExcludeInput,
+} from '../utils/calendar-excludes';
+import { eventCoversLocalDay } from '../utils/month-grid';
+
+export { isApplianceScheduleCalendar };
 
 export interface FamilyEventsMap {
   /** Events keyed by member ID */
@@ -12,35 +20,50 @@ export interface FamilyEventsMap {
   other: CalendarEvent[];
 }
 
-const APPLIANCE_CALENDAR_RE =
-  /(?:^|[^a-z0-9])(dyson|air[_\s-]?purifier|purifier|thermostat|ecobee|hvac|sprinkler|irrigation|rachio|dreame|roomba|vacuum|humidifier|dehumidifier|water[_\s-]?heater|dishwasher|washer|dryer|pool[_\s-]?pump|ev[_\s-]?charger)(?:$|[^a-z0-9])/;
-const SCHEDULE_TOKEN_RE = /(?:^|[^a-z0-9])(schedule|timer|fan)(?:$|[^a-z0-9])/;
+const FAMILY_MEMBER_NAME_RE = /^(?:family|everyone)$/i;
+const EVERYONE_CALENDAR_RE =
+  /(?:^|[^a-z0-9])(everyone|family[_\s-]?hub|shared[_\s-]?family)(?:$|[^a-z0-9])|^calendar\.family$|^family$/i;
+const EVERYONE_TITLE_RE =
+  /^(?:\[\s*everyone\s*\]|\(\s*everyone\s*\)|everyone\s*[:\-–—])|\(\s*everyone\s*\)$/i;
 
-/**
- * Identifies Home Assistant appliance/device schedule calendars (e.g.
- * "Dyson Air Purifier Schedule") so they do not pollute the dashboard's
- * unassigned "Other" row unless explicitly linked to a family member.
- */
-export function isApplianceScheduleCalendar(calendarId: string, calendarName = ''): boolean {
-  const combined = `${calendarId} ${calendarName}`.toLowerCase();
-  if (!APPLIANCE_CALENDAR_RE.test(combined)) return false;
-  return SCHEDULE_TOKEN_RE.test(combined) || combined.includes('dyson');
+function isEveryoneTaggedEvent(event: Pick<CalendarEvent, 'calendarId' | 'calendarName' | 'title'>): boolean {
+  const calId = event.calendarId.trim();
+  const calName = (event.calendarName ?? '').trim();
+  if (EVERYONE_CALENDAR_RE.test(calId) || EVERYONE_CALENDAR_RE.test(calName)) {
+    return true;
+  }
+  return EVERYONE_TITLE_RE.test((event.title ?? '').trim());
+}
+
+function compareDayEvents(a: CalendarEvent, b: CalendarEvent): number {
+  if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
+  return a.start.localeCompare(b.start) || a.title.localeCompare(b.title);
 }
 
 /**
- * Groups a given day's calendar events (including multi-day spans covering
- * that day) by family member using their primary calendar and any additional
- * calendars. A calendar linked to several members contributes its events to
- * each of those members, once per column. Unmatched non-appliance events go
- * into `other`.
+ * Groups a given day's calendar events (including single-day all-day and
+ * multi-day spans covering that local day) by family member using their primary
+ * calendar and any additional calendars.
+ *
+ * - Device/appliance schedule events (config-driven exclude list + built-in
+ *   defaults such as Dyson calendars and "Schedule N" titles) are excluded from
+ *   all family columns and `other`.
+ * - A calendar linked to several members contributes its events to each of
+ *   those members, once per column.
+ * - Unassigned events tagged for everyone / Family Hub route to the `Family`
+ *   member column when one exists; other unmatched events go into `other`.
  */
 export function groupFamilyEvents(
   events: CalendarEvent[],
   members: FamilyMember[],
   referenceDate: Date = new Date(),
+  excludeConfig?: CalendarExcludeInput,
 ): FamilyEventsMap {
   const dayKey = localDayKey(startOfDay(referenceDate));
-  const todayEvents = events.filter((e) => eventOccupiedDayKeys(e).includes(dayKey));
+  const resolvedExcludes = resolveCalendarExcludeConfig(excludeConfig);
+  const todayEvents = events.filter(
+    (e) => eventCoversLocalDay(e, dayKey) && !isExcludedCalendarEvent(e, resolvedExcludes),
+  );
 
   // calendarId → every member who lists that calendar (primary or additional)
   const calToMembers = new Map<string, string[]>();
@@ -59,6 +82,8 @@ export function groupFamilyEvents(
       linkCalendar(entity, m.id);
     }
   }
+
+  const familyMember = members.find((m) => FAMILY_MEMBER_NAME_RE.test(m.name.trim()));
 
   const byMember = new Map<string, CalendarEvent[]>();
   const seenInColumn = new Map<string, Set<string>>();
@@ -81,10 +106,13 @@ export function groupFamilyEvents(
         if (!memberIds.includes(memberId)) memberIds.push(memberId);
       }
     }
+
+    if (memberIds.length === 0 && familyMember && isEveryoneTaggedEvent(event)) {
+      memberIds.push(familyMember.id);
+    }
+
     if (memberIds.length === 0) {
-      if (!isApplianceScheduleCalendar(event.calendarId, event.calendarName)) {
-        other.push(event);
-      }
+      other.push(event);
       continue;
     }
 
@@ -99,16 +127,16 @@ export function groupFamilyEvents(
       seen.add(key);
       column.push(event);
     }
-    if (!matched && !isApplianceScheduleCalendar(event.calendarId, event.calendarName)) {
+    if (!matched) {
       other.push(event);
     }
   }
 
-  // Sort each member's events by start time
+  // Sort each column with all-day events first, then chronological start order
   for (const evts of byMember.values()) {
-    evts.sort((a, b) => a.start.localeCompare(b.start));
+    evts.sort(compareDayEvents);
   }
-  other.sort((a, b) => a.start.localeCompare(b.start));
+  other.sort(compareDayEvents);
 
   return { byMember, other };
 }
@@ -117,9 +145,10 @@ export function useFamilyEvents(
   events: CalendarEvent[],
   members: FamilyMember[],
   referenceDate: Date = new Date(),
+  excludeConfig?: CalendarExcludeInput,
 ): FamilyEventsMap {
   return useMemo(
-    () => groupFamilyEvents(events, members, referenceDate),
-    [events, members, referenceDate],
+    () => groupFamilyEvents(events, members, referenceDate, excludeConfig),
+    [events, members, referenceDate, excludeConfig],
   );
 }

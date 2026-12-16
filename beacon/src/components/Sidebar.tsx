@@ -28,22 +28,24 @@ interface SidebarProps {
   activeView: SidebarView;
   onChangeView: (view: SidebarView) => void;
   position?: 'left' | 'right' | 'bottom';
-  /** Desktop navigation presentation: classic icon rail or Resident Glass horizontal top pill bar. */
+  /** Desktop navigation presentation: classic icon rail or compact horizontal top pill bar. */
   navStyle?: DesktopNavStyle;
   /** Guest mode hides Settings. Family and reward edits live there. */
   showSettings?: boolean;
   /** Tabs switched off under Settings → Appearance. Settings itself always shows. */
   hiddenTabs?: readonly string[];
+  /** Optional right-aligned header action rendered beside Settings in pill-bar mode (e.g. docked Quick Add). */
+  headerAction?: React.ReactNode;
 }
 
 const ICON_SIZE = 24;
 const STROKE_WIDTH = 1.5;
 
-/** Core family tabs surfaced directly in the Resident Glass horizontal pill bar. */
+/** Core family tabs surfaced directly in the compact horizontal top pill bar. */
 const PILL_BAR_PRIMARY_IDS: readonly HideableTab[] = [
   'dashboard',
   'calendar',
-  'chores',
+  'tasks',
   'meals',
   'grocery',
 ];
@@ -81,6 +83,7 @@ export function Sidebar({
   navStyle = 'rail',
   showSettings = true,
   hiddenTabs = [],
+  headerAction,
 }: SidebarProps) {
   const { t } = useTranslation();
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
@@ -184,17 +187,22 @@ export function Sidebar({
               </div>
             )}
           </div>
-          {showSettings && (
-            <button
-              type="button"
-              className={`sidebar-pill-settings ${activeView === 'settings' ? 'sidebar-pill-settings--active' : ''}`}
-              onClick={() => handleDesktopNav('settings')}
-              title={t('nav.settings')}
-              aria-label={t('nav.settings')}
-              aria-current={activeView === 'settings' ? 'page' : undefined}
-            >
-              <Settings size={18} strokeWidth={1.75} />
-            </button>
+          {(headerAction || showSettings) && (
+            <div className="sidebar-pill-actions">
+              {headerAction}
+              {showSettings && (
+                <button
+                  type="button"
+                  className={`sidebar-pill-settings ${activeView === 'settings' ? 'sidebar-pill-settings--active' : ''}`}
+                  onClick={() => handleDesktopNav('settings')}
+                  title={t('nav.settings')}
+                  aria-label={t('nav.settings')}
+                  aria-current={activeView === 'settings' ? 'page' : undefined}
+                >
+                  <Settings size={18} strokeWidth={1.75} />
+                </button>
+              )}
+            </div>
           )}
         </nav>
       ) : (

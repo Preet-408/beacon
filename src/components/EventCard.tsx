@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { format, parseISO } from 'date-fns';
 import { CalendarEvent, getPastelColor, getFullColor } from '../types';
+import { localDayKey } from '../api/date-keys';
+import { eventLocalDayRange } from '../utils/month-grid';
 import { useTranslation } from '../i18n';
 
 interface EventCardProps {
@@ -12,7 +14,13 @@ export function EventCard({ event, onClick }: EventCardProps) {
   const { t, dateLocale } = useTranslation();
   const pastel = getPastelColor(event.color);
   const full = getFullColor(event.color);
-  const isPast = parseISO(event.end).getTime() < Date.now();
+  const isPast = event.allDay
+    ? (() => {
+        const range = eventLocalDayRange(event);
+        const todayKey = localDayKey();
+        return Boolean(range && todayKey && range.lastInclusiveKey < todayKey);
+      })()
+    : parseISO(event.end).getTime() < Date.now();
 
   const timeLabel = event.allDay
     ? t('common.allDay')
