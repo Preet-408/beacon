@@ -83,6 +83,8 @@
 
 html, body, #root {
   height: 100%;
+  width: 100%;
+  max-width: 100%;
   overflow: hidden;
 }
 
@@ -135,6 +137,8 @@ a:focus:not(:focus-visible) {
 /* --- Main Layout (sidebar + content grid) --- */
 .beacon {
   height: 100vh;
+  width: 100%;
+  max-width: 100%;
   display: grid;
   overflow: hidden;
   background: var(--bg-primary);
@@ -195,7 +199,7 @@ a:focus:not(:focus-visible) {
 /* Horizontal top pill bar mode (HA ingress / iframe / wall-kiosk desktop & tablet) */
 .beacon.beacon--nav-pill-bar,
 .beacon.beacon--ingress.beacon--nav-pill-bar {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
   --sidebar-width: 0px;
 }
@@ -334,6 +338,8 @@ a:focus:not(:focus-visible) {
   display: flex;
   flex-direction: column;
   overflow: clip;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: 0;
   height: 100%;
@@ -2121,8 +2127,10 @@ a:focus:not(:focus-visible) {
   .beacon,
   .beacon.beacon--nav-pill-bar,
   .beacon--ingress.beacon--nav-pill-bar {
-    grid-template-columns: 1fr !important;
-    grid-template-rows: 1fr;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
     padding-bottom: var(--mobile-tab-bar-height);
     --fab-left: calc(16px + env(safe-area-inset-left, 0px));
     --fab-right: calc(16px + env(safe-area-inset-right, 0px));
@@ -2492,7 +2500,7 @@ a:focus:not(:focus-visible) {
 /* compact sidebar hiding is handled via inline style in component */
 
 .beacon--compact {
-  grid-template-columns: 1fr !important;
+  grid-template-columns: minmax(0, 1fr) !important;
   --sidebar-width: 0px;
   padding-bottom: var(--mobile-tab-bar-height, 72px);
 }

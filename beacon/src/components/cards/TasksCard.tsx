@@ -5,6 +5,9 @@ import type { TaskmateUser } from '../../types/taskmate';
 import { useTranslation } from '../../i18n';
 import { CardScrollArea } from './CardScrollArea';
 
+/** Maximum chore rows shown initially in the right rail before an inline expand toggle. */
+export const DASHBOARD_MAX_VISIBLE_CHORES = 6;
+
 /** Sidebar "Tasks" section — prefers family chores (or TaskMate child chore lists), falling back to explicit chore/task todos. */
 export function TasksCard({ context }: DashboardCardProps) {
   const { t } = useTranslation();
@@ -24,6 +27,7 @@ export function TasksCard({ context }: DashboardCardProps) {
             onToggle={onToggleChore}
             members={members}
             guestCheckedIds={guestCheckedChoreIds}
+            maxVisible={DASHBOARD_MAX_VISIBLE_CHORES}
           />
         )}
       </CardScrollArea>
