@@ -232,6 +232,14 @@
   width: 100%;
 }
 
+.dash-sidebar-section--menu {
+  min-height: 52px;
+}
+
+.dash-sidebar-section--menu-empty {
+  flex-shrink: 0;
+}
+
 .dash-menu-empty-cta {
   display: flex;
   align-items: center;
@@ -248,6 +256,7 @@
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 

@@ -597,15 +597,30 @@
 [data-theme-id="resident-glass"] .mobile-tab-bar {
   height: auto;
   min-height: var(--mobile-tab-bar-height);
-  padding: 6px 8px max(6px, env(safe-area-inset-bottom, 6px));
+  padding: 8px 10px max(8px, env(safe-area-inset-bottom, 8px));
   gap: 4px;
   align-items: center;
 }
 
 [data-theme-id="resident-glass"] .mobile-tab {
-  min-height: 44px;
-  padding: 4px 10px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 76px;
+  min-height: 48px;
+  padding: 8px 12px;
+  gap: 3px;
   border-radius: var(--rg-radius-pill);
+}
+
+[data-theme-id="resident-glass"] .mobile-tab svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+[data-theme-id="resident-glass"] .mobile-tab-label {
+  font-size: 0.625rem;
+  line-height: 1.15;
 }
 
 [data-theme-id="resident-glass"] .mobile-tab--active,
@@ -891,6 +906,18 @@
     padding: 2px;
   }
 
+  [data-theme-id="resident-glass"] .dash-sidebar-stack-item:not(:last-child),
+  [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:not(:last-child) {
+    flex: 0 0 auto;
+  }
+
+  [data-theme-id="resident-glass"] .dash-sidebar-stack-item:has(.dash-sidebar-section--menu:not(.dash-sidebar-section--menu-empty)),
+  [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section--menu:not(.dash-sidebar-section--menu-empty) {
+    flex: 0 1 auto;
+    min-height: 112px;
+    max-height: 48%;
+  }
+
   [data-theme-id="resident-glass"] .dash-sidebar-stack-item:last-child,
   [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:last-child {
     flex: 0 1 auto;
@@ -984,19 +1011,86 @@
 }
 
 [data-theme-id="resident-glass"] .dash-sidebar-section .task-checklist {
-  gap: 8px;
+  gap: 6px;
 }
 
 [data-theme-id="resident-glass"] .dash-sidebar-section .task-checklist-item {
   background: var(--rg-surface-nested);
   border: 1px solid var(--rg-border-subtle);
   border-radius: var(--rg-radius-control);
-  padding: 6px 12px 6px 4px;
+  gap: 8px;
+  padding: 3px 10px 3px 2px;
+  min-height: 44px;
+  min-width: 0;
 }
 
 [data-theme-id="resident-glass"] .dash-sidebar-section .task-checklist-item:hover {
   background: var(--rg-surface-hover);
   border-color: var(--rg-border);
+}
+
+[data-theme-id="resident-glass"] .dash-sidebar-section .task-checklist-label {
+  font-family: var(--rg-font-sans);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  gap: 8px;
+}
+
+[data-theme-id="resident-glass"] .dash-sidebar-section .task-checklist-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+[data-theme-id="resident-glass"] .task-checklist-assignee {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+  background: color-mix(in srgb, var(--member-accent, var(--accent)) 22%, rgba(14, 14, 23, 0.72)) !important;
+  border: 1.5px solid color-mix(in srgb, var(--member-accent, var(--accent)) 75%, var(--text-primary)) !important;
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--member-accent, var(--accent)) 45%, transparent);
+}
+
+[data-theme-id="resident-glass"] .task-checklist-avatar {
+  width: 100%;
+  height: 100%;
+}
+
+[data-theme-id="resident-glass"] .task-checklist-avatar-emoji,
+[data-theme-id="resident-glass"] .task-checklist-assignee-name {
+  display: none;
+}
+
+[data-theme-id="resident-glass"] .task-checklist-avatar-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--rg-font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+[data-theme-id="resident-glass"] .task-checklist-more {
+  background: var(--rg-surface-nested);
+  border: 1px solid var(--rg-border-subtle);
+  border-radius: var(--rg-radius-pill);
+  color: var(--text-secondary);
+  font-family: var(--rg-font-sans);
+  margin-top: 8px;
+}
+
+[data-theme-id="resident-glass"] .task-checklist-more:hover {
+  background: var(--rg-surface-hover);
+  border-color: var(--rg-border);
+  color: var(--text-primary);
 }
 
 /* --- Contrast & dark-glass harmony for events, alerts, screensaver & Kid Display --- */

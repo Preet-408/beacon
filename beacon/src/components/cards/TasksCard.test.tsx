@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { DashboardCardContext } from '../../types/dashboard-cards';
-import type { Chore } from '../../types/family';
-import { TasksCard } from './TasksCard';
+import type { Chore, FamilyMember } from '../../types/family';
+import { GURBAAZ_COLOR, GURNAAZ_COLOR } from '../../utils/calendar-colors';
+import { DASHBOARD_MAX_VISIBLE_CHORES, TasksCard } from './TasksCard';
+
+const MEMBERS: FamilyMember[] = [
+  { id: 'm1', name: 'Gurbaaz', avatar: '🧑', color: GURBAAZ_COLOR, role: 'child' },
+  { id: 'm2', name: 'Gurnaaz', avatar: '👧', color: GURNAAZ_COLOR, role: 'child' },
+];
 
 const CHORES: Chore[] = [
   {
@@ -101,5 +107,35 @@ describe('TasksCard', () => {
     );
 
     expect(screen.getByText('Take out trash')).toBeInTheDocument();
+  });
+
+  it('caps dashboard chore lists to 6 visible rows with an expand toggle and renders kid monograms', () => {
+    const manyChores: Chore[] = Array.from({ length: 8 }, (_, idx) => ({
+      id: `c-${idx + 1}`,
+      name: `Daily chore ${idx + 1}`,
+      icon: '🧹',
+      assigned_to: [idx % 2 === 0 ? 'm1' : 'm2'],
+      frequency: 'daily',
+      value_cents: 100,
+    }));
+
+    const { container } = render(
+      <TasksCard
+        config={{}}
+        context={makeContext({
+          members: MEMBERS,
+          filteredChores: manyChores,
+        })}
+      />,
+    );
+
+    expect(DASHBOARD_MAX_VISIBLE_CHORES).toBe(6);
+    expect(container.querySelectorAll('.task-checklist-item')).toHaveLength(6);
+    expect(Array.from(container.querySelectorAll('.task-checklist-avatar-monogram')).map((el) => el.textContent))
+      .toEqual(['B', 'N', 'B', 'N', 'B', 'N']);
+
+    fireEvent.click(screen.getByRole('button', { name: '+2 more' }));
+    expect(container.querySelectorAll('.task-checklist-item')).toHaveLength(8);
+    expect(screen.getByText('Daily chore 8')).toBeInTheDocument();
   });
 });

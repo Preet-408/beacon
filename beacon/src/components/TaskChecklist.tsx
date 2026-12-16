@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Chore, FamilyMember } from '../types/family';
 import { hapticMedium, hapticSuccess } from '../hooks/useHaptics';
 import { useTranslation } from '../i18n';
+import { resolveMemberColor, resolveMemberMonogram } from '../utils/calendar-colors';
 
 interface TaskChecklistProps {
   chores: Chore[];
@@ -10,6 +11,8 @@ interface TaskChecklistProps {
   members?: FamilyMember[];
   /** Chore ids whose latest completion was checked off by a guest. */
   guestCheckedIds?: ReadonlySet<string>;
+  /** Optional cap on initially visible rows, with an inline expand/collapse toggle. */
+  maxVisible?: number;
 }
 
 function AssigneeBadges({ chore, members }: { chore: Chore; members: FamilyMember[] }) {
@@ -20,27 +23,46 @@ function AssigneeBadges({ chore, members }: { chore: Chore; members: FamilyMembe
   if (assignees.length === 0) return null;
   return (
     <span className="task-checklist-assignees">
-      {assignees.map((m) => (
-        <span
-          key={m.id}
-          className="task-checklist-assignee"
-          style={{ backgroundColor: m.color + '22', borderColor: m.color }}
-        >
-          <span className="task-checklist-avatar" aria-hidden="true">
-            {m.avatar}
+      {assignees.map((m) => {
+        const memberColor = resolveMemberColor(m);
+        const monogram = resolveMemberMonogram(m.name);
+        return (
+          <span
+            key={m.id}
+            className="task-checklist-assignee"
+            title={m.name}
+            aria-label={m.name}
+            style={{
+              backgroundColor: `${memberColor}22`,
+              borderColor: memberColor,
+              '--member-accent': memberColor,
+            } as CSSProperties}
+          >
+            <span className="task-checklist-avatar" aria-hidden="true">
+              <span className="task-checklist-avatar-emoji">{m.avatar}</span>
+              <span className="task-checklist-avatar-monogram">{monogram}</span>
+            </span>
+            <span className="task-checklist-assignee-name" style={{ color: memberColor }}>
+              {m.name}
+            </span>
           </span>
-          <span className="task-checklist-assignee-name" style={{ color: m.color }}>
-            {m.name}
-          </span>
-        </span>
-      ))}
+        );
+      })}
     </span>
   );
 }
 
-export function TaskChecklist({ chores, completedIds, onToggle, members = [], guestCheckedIds }: TaskChecklistProps) {
+export function TaskChecklist({
+  chores,
+  completedIds,
+  onToggle,
+  members = [],
+  guestCheckedIds,
+  maxVisible,
+}: TaskChecklistProps) {
   const { t } = useTranslation();
   const [animatingId, setAnimatingId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const handleToggle = (choreId: string) => {
     if (!completedIds.has(choreId)) {
@@ -72,49 +94,61 @@ export function TaskChecklist({ chores, completedIds, onToggle, members = [], gu
     );
   }
 
+  const ordered = [...incomplete, ...completed];
+  const hasOverflow = typeof maxVisible === 'number' && maxVisible > 0 && ordered.length > maxVisible;
+  const visibleChores = hasOverflow && !expanded ? ordered.slice(0, maxVisible) : ordered;
+  const hiddenCount = hasOverflow ? ordered.length - visibleChores.length : 0;
+
   return (
-    <ul className="task-checklist">
-      {incomplete.map((chore) => (
-        <li key={chore.id} className="task-checklist-item">
-          <button
-            type="button"
-            className={`task-checkbox ${animatingId === chore.id ? 'task-checkbox--completing' : ''}`}
-            onClick={() => handleToggle(chore.id)}
-            aria-label={t('taskChecklist.complete', { name: chore.name })}
-          >
-            <span className="task-checkbox-box" />
-          </button>
-          <span className="task-checklist-label">
-            {chore.icon && <span className="task-checklist-icon">{chore.icon}</span>}
-            <span className="task-checklist-name" title={chore.name}>{chore.name}</span>
-          </span>
-          <AssigneeBadges chore={chore} members={members} />
-        </li>
-      ))}
-      {completed.map((chore) => (
-        <li key={chore.id} className="task-checklist-item task-checklist-item--done">
-          <button
-            type="button"
-            className="task-checkbox task-checkbox--checked"
-            onClick={() => handleToggle(chore.id)}
-            aria-label={t('taskChecklist.undo', { name: chore.name })}
-          >
-            <span className="task-checkbox-box">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            </span>
-          </button>
-          <span className="task-checklist-label task-checklist-label--done">
-            {chore.icon && <span className="task-checklist-icon">{chore.icon}</span>}
-            <span className="task-checklist-name" title={chore.name}>{chore.name}</span>
-            {guestCheckedIds?.has(chore.id) && (
-              <span className="guest-checked-label">{t('chores.checkedOffByGuest')}</span>
-            )}
-          </span>
-          <AssigneeBadges chore={chore} members={members} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="task-checklist">
+        {visibleChores.map((chore) => {
+          const done = completedIds.has(chore.id);
+          return (
+            <li
+              key={chore.id}
+              className={`task-checklist-item${done ? ' task-checklist-item--done' : ''}`}
+            >
+              <button
+                type="button"
+                className={`task-checkbox ${done ? 'task-checkbox--checked' : animatingId === chore.id ? 'task-checkbox--completing' : ''}`}
+                onClick={() => handleToggle(chore.id)}
+                aria-label={done
+                  ? t('taskChecklist.undo', { name: chore.name })
+                  : t('taskChecklist.complete', { name: chore.name })}
+              >
+                <span className="task-checkbox-box">
+                  {done && (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </span>
+              </button>
+              <span className={`task-checklist-label${done ? ' task-checklist-label--done' : ''}`}>
+                {chore.icon && <span className="task-checklist-icon">{chore.icon}</span>}
+                <span className="task-checklist-name" title={chore.name}>{chore.name}</span>
+                {done && guestCheckedIds?.has(chore.id) && (
+                  <span className="guest-checked-label">{t('chores.checkedOffByGuest')}</span>
+                )}
+              </span>
+              <AssigneeBadges chore={chore} members={members} />
+            </li>
+          );
+        })}
+      </ul>
+      {hasOverflow && (
+        <button
+          type="button"
+          className="task-checklist-more"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+        >
+          {expanded
+            ? t('weatherView.collapse')
+            : t('calendar.moreEvents', { count: hiddenCount })}
+        </button>
+      )}
+    </>
   );
 }

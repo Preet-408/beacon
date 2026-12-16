@@ -49,6 +49,6 @@ describe('dashboard "Family" layout renders members as columns, not stacked rows
     const tabletBlock = mediaMatch![1];
     const gridOverride = tabletBlock.match(/\.dash-family-grid\s*\{([^}]*)\}/);
     expect(gridOverride, '.dash-family-grid override not found in tablet breakpoint').toBeTruthy();
-    expect(gridOverride![1]).toMatch(/grid-template-columns:\s*1fr/);
+    expect(gridOverride![1]).toMatch(/grid-template-columns:\s*(?:1fr|minmax\(0,\s*1fr\))/);
   });
 });
