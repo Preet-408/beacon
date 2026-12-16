@@ -174,7 +174,7 @@ describe('FamilyCalendarCard', () => {
       allDay: true,
       calendarId: 'calendar.family_hub',
       calendarName: 'FAMILY HUB',
-      color: '#f59e0b',
+      color: '#4f86f7',
     };
 
     const { container } = render(
