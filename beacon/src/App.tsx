@@ -61,6 +61,7 @@ import { HiddenCornerGesture } from './components/HiddenCornerGesture';
 import { GuestBadge } from './components/GuestBadge';
 import { kioskHotCorner, shouldOfferKioskGesture } from './display/hidden-gesture';
 import { resolveWallChromeVisibility } from './display/kiosk-chrome';
+import { resolveDesktopNavStyle } from './display/nav-style';
 import { filterCalendarsForGuest, filterEventsForGuest, guestCanSee, guestMayMutateEvent, guestPinConfigured } from './display/guest-mode';
 import { checklistCompletedIds, checklistGuestCheckedIds, planChecklistToggle } from './display/checklist-completion';
 import { ToastHost } from './components/ToastHost';
@@ -318,7 +319,7 @@ function BeaconApp() {
     settings.nightModeOverride,
   ]);
   const nightActive = useNightScheduleActive(nightSchedule, settingsLoaded);
-  const { theme, setTheme } = useTheme({ forceId: nightActive ? NIGHT_THEME_ID : null });
+  const { setTheme } = useTheme({ forceId: nightActive ? NIGHT_THEME_ID : null });
   useEffect(() => {
     setTheme(settings.themeId);
   }, [settings.themeId, setTheme]);
@@ -838,7 +839,12 @@ function BeaconApp() {
   }, [settings.kioskMode, kioskNavRevealed, guest.active, focusMemberId]);
 
   const sidebarPos = settings.sidebarPosition || 'left';
-  const usePillNav = theme.id === 'resident-glass' && sidebarPos !== 'bottom';
+  const desktopNavStyle = resolveDesktopNavStyle({
+    isIngress,
+    kioskMode: settings.kioskMode,
+    sidebarPosition: sidebarPos,
+  });
+  const usePillNav = desktopNavStyle === 'pill-bar';
   const wallChrome = resolveWallChromeVisibility({
     kioskMode: settings.kioskMode,
     kioskNavRevealed,
@@ -956,6 +962,21 @@ function BeaconApp() {
     );
   }
 
+  const dockOmniAddInHeader = showNav
+    && usePillNav
+    && (activeView === 'dashboard' || activeView === 'calendar');
+  const headerOmniAdd = dockOmniAddInHeader ? (
+    <OmniAdd
+      placement="header"
+      onAddEvent={handleAddEvent}
+      allowAddEvent={guest.canSee('createEvents')}
+      onAddGroceryItem={() => setActiveView('grocery')}
+      onAddChore={() => handleChangeView('chores')}
+      onNavigateTimer={() => setActiveView('timer')}
+      sidebarPosition={sidebarPos}
+    />
+  ) : undefined;
+
   return (
     <I18nContext.Provider value={i18n}>
     <div className={`beacon ${showNav ? `beacon--sidebar-${sidebarPos}` : 'beacon--kiosk'} ${showNav && usePillNav ? 'beacon--nav-pill-bar' : ''} ${isIngress ? 'beacon--ingress' : ''} ${compact ? 'beacon--compact' : ''}`}>
@@ -981,9 +1002,10 @@ function BeaconApp() {
           activeView={activeView}
           onChangeView={handleChangeView}
           position={sidebarPos}
-          navStyle={usePillNav ? 'pill-bar' : 'rail'}
+          navStyle={desktopNavStyle}
           showSettings={guest.canSee('settings')}
           hiddenTabs={settings.hiddenTabs}
+          headerAction={headerOmniAdd}
         />
       )}
 
@@ -1034,6 +1056,7 @@ function BeaconApp() {
               onAddChore={() => handleChangeView('chores')}
               onNavigateTimer={() => setActiveView('timer')}
               sidebarPosition={sidebarPos}
+              className={dockOmniAddInHeader ? 'omni-add--mobile-only' : undefined}
             />
             {wallChrome.showFloatingImport && (
               <button
@@ -1214,6 +1237,7 @@ function BeaconApp() {
               onAddChore={() => handleChangeView('chores')}
               onNavigateTimer={() => setActiveView('timer')}
               sidebarPosition={sidebarPos}
+              className={dockOmniAddInHeader ? 'omni-add--mobile-only' : undefined}
             />
           </>
         )}

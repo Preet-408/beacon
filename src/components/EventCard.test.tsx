@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EventCard } from './EventCard';
 import { CalendarEvent } from '../types';
+import { localDayKey, addCalendarDays } from '../api/date-keys';
 
 function makeEvent(overrides: Partial<CalendarEvent> = {}): CalendarEvent {
   return {
@@ -78,6 +79,21 @@ describe('EventCard', () => {
   it('keeps future all-day events un-grayed (bare-date end parsed as a locale date)', () => {
     const { container } = render(
       <EventCard event={makeEvent({ allDay: true, start: '2999-01-01', end: '2999-01-02' })} />,
+    );
+    expect(container.querySelector('.event-card')).not.toHaveClass('event-card--past');
+  });
+
+  it('keeps today\'s all-day event un-grayed even when encoded with UTC midnight timestamps', () => {
+    const today = localDayKey();
+    const tomorrow = addCalendarDays(today, 1);
+    const { container } = render(
+      <EventCard
+        event={makeEvent({
+          allDay: true,
+          start: `${today}T00:00:00Z`,
+          end: `${tomorrow}T00:00:00Z`,
+        })}
+      />,
     );
     expect(container.querySelector('.event-card')).not.toHaveClass('event-card--past');
   });

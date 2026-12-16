@@ -57,8 +57,8 @@ describe('Sidebar hidden tabs', () => {
   });
 });
 
-describe('Sidebar Resident Glass pill-bar mode', () => {
-  it('renders Today, Calendar, Chores, Meals, Shopping pills and tucks secondary views into More', () => {
+describe('Sidebar compact top pill-bar mode', () => {
+  it('renders Today, Calendar, Tasks, Meals, Shopping pills and tucks secondary views into More', () => {
     const onChangeView = vi.fn();
     const { container } = render(
       <Sidebar
@@ -72,16 +72,18 @@ describe('Sidebar Resident Glass pill-bar mode', () => {
 
     const pillLabels = Array.from(desktop.querySelectorAll('.sidebar-pill:not(.sidebar-pill--more)'))
       .map((el) => el.textContent);
-    expect(pillLabels).toEqual(['Today', 'Calendar', 'Chores', 'Meals', 'Shopping']);
-    expect(within(desktop).queryByRole('menuitem', { name: 'Music' })).toBeNull();
+    expect(pillLabels).toEqual(['Today', 'Calendar', 'Tasks', 'Meals', 'Shopping']);
+    expect(within(desktop).queryByRole('menuitem', { name: 'Chores' })).toBeNull();
 
     fireEvent.click(within(desktop).getByRole('button', { name: 'More' }));
+    const choresItem = within(desktop).getByRole('menuitem', { name: 'Chores' });
+    expect(choresItem).toBeInTheDocument();
     const musicItem = within(desktop).getByRole('menuitem', { name: 'Music' });
     fireEvent.click(musicItem);
     expect(onChangeView).toHaveBeenCalledWith('music');
   });
 
-  it('respects hiddenTabs in pill-bar mode and keeps Settings accessible', () => {
+  it('respects hiddenTabs in pill-bar mode and renders headerAction beside Settings', () => {
     const onChangeView = vi.fn();
     const { container } = render(
       <Sidebar
@@ -89,12 +91,14 @@ describe('Sidebar Resident Glass pill-bar mode', () => {
         onChangeView={onChangeView}
         navStyle="pill-bar"
         hiddenTabs={['meals', 'music']}
+        headerAction={<button type="button">Quick add</button>}
       />,
     );
     const desktop = container.querySelector('.sidebar--pill-bar') as HTMLElement;
     const pillLabels = Array.from(desktop.querySelectorAll('.sidebar-pill:not(.sidebar-pill--more)'))
       .map((el) => el.textContent);
-    expect(pillLabels).toEqual(['Today', 'Calendar', 'Chores', 'Shopping']);
+    expect(pillLabels).toEqual(['Today', 'Calendar', 'Tasks', 'Shopping']);
+    expect(within(desktop).getByRole('button', { name: 'Quick add' })).toBeInTheDocument();
     expect(within(desktop).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
 
     fireEvent.click(within(desktop).getByRole('button', { name: 'More' }));

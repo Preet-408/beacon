@@ -1,19 +1,20 @@
 import { useState, useEffect } from 'react';
+import { isEmbeddedInHa } from '../display/nav-style';
 
 /**
- * Detects HA ingress mode and measures the available width.
+ * Detects HA ingress / iframe mode and measures the available width.
  * HA's sidebar takes space from the left, and the ingress iframe
  * fills the remaining area. We detect changes by watching for
  * resize events, which fire when HA's sidebar toggles.
  */
 export function useIngressDetect() {
-  const [isIngress, setIsIngress] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const [isIngress, setIsIngress] = useState(() => isEmbeddedInHa());
+  const [compact, setCompact] = useState(
+    () => (isEmbeddedInHa() && typeof window !== 'undefined' ? window.innerWidth < 600 : false),
+  );
 
   useEffect(() => {
-    const inIngress = !!window.__BEACON_CONFIG__ && (
-      window !== window.parent || window.location.pathname.includes('/ingress/')
-    );
+    const inIngress = isEmbeddedInHa();
     setIsIngress(inIngress);
 
     if (!inIngress) return;

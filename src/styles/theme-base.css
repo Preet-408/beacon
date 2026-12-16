@@ -200,13 +200,28 @@
   box-shadow: inset 0 0 0 1px rgba(181, 123, 255, 0.34);
 }
 
-[data-theme-id="resident-glass"] .sidebar-pill-more-menu {
+[data-theme-id="resident-glass"] .sidebar-pill-more-menu,
+[data-theme-id="resident-glass"] .omni-add--header .omni-add-actions {
   background: var(--rg-surface-strong);
   backdrop-filter: var(--rg-blur);
   -webkit-backdrop-filter: var(--rg-blur);
   border: 1px solid var(--rg-border);
   border-radius: var(--rg-radius-control);
   box-shadow: var(--rg-modal-shadow);
+}
+
+[data-theme-id="resident-glass"] .omni-add--header .omni-add-action {
+  font-family: var(--rg-font-sans);
+}
+
+[data-theme-id="resident-glass"] .omni-add--header .omni-add-action:hover {
+  background: var(--rg-surface-hover);
+}
+
+[data-theme-id="resident-glass"] .omni-add--header .omni-add-action-icon {
+  background: var(--rg-selected-pill-bg);
+  border: 1px solid rgba(181, 123, 255, 0.28);
+  box-shadow: none;
 }
 
 [data-theme-id="resident-glass"] .sidebar-pill-more-item {
@@ -677,7 +692,7 @@
   flex-shrink: 0;
 }
 
-[data-theme-id="resident-glass"] .omni-add-fab {
+[data-theme-id="resident-glass"] .omni-add:not(.omni-add--header) .omni-add-fab {
   width: 50px;
   height: 50px;
 }
@@ -836,16 +851,27 @@
 }
 
 [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
-  padding: 2px 2px 76px;
+  padding: 2px 2px calc(76px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Align right-rail glass cards to the exact top/bottom edges of the member
    columns (8px GridStack margin + 2px inner + 2px grid = 12px) and right
-   edge of the topbar weather pill (8px GridStack margin + 2px inner = 10px),
-   leaving 76px clear at the bottom so the purple + FAB never overlaps Tasks. */
+   edge of the topbar weather pill (8px GridStack margin + 2px inner = 10px).
+   When the FAB floats at bottom-right, leave 76px clear so it never overlaps Tasks;
+   when docked in the top pill bar, let Tasks align flush with the member columns. */
 [data-theme-id="resident-glass"] .dash-sidebar-stack {
-  padding: 12px 10px 76px;
+  padding: 12px 10px calc(76px + env(safe-area-inset-bottom, 0px));
   gap: 16px;
+}
+
+@media (min-width: 769px) {
+  [data-theme-id="resident-glass"] .beacon--nav-pill-bar .dash-sidebar-stack {
+    padding: 12px 10px 12px;
+  }
+
+  [data-theme-id="resident-glass"] .beacon--nav-pill-bar .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
+    padding: 2px;
+  }
 }
 
 [data-theme-id="resident-glass"] .dash-classic-sidebar > .dash-sidebar-stack {

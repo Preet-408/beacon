@@ -4,7 +4,8 @@ import { CalendarEvent, WeatherData } from '../types';
 import { Chore, FamilyMember, isChoreAssignedTo } from '../types/family';
 import { useFamilyEvents } from '../hooks/useFamilyEvents';
 import { localDayKey } from '../api/date-keys';
-import { eventOccupiedDayKeys } from '../utils/month-grid';
+import { isExcludedCalendarEvent, resolveCalendarExcludeConfig } from '../utils/calendar-excludes';
+import { eventCoversLocalDay } from '../utils/month-grid';
 import { useMealPlans } from '../hooks/useMealPlans';
 import { useMealieMeals } from '../hooks/useMealieMeals';
 import { useDashboardLayout } from '../hooks/useDashboardLayout';
@@ -182,24 +183,27 @@ export function DashboardView({
   };
 
   // Events covering the currently selected day (including multi-day spans),
-  // used by the "other" / fallback view.
+  // excluding device/appliance schedules, used by the fallback view.
   const todayEvents = useMemo(() => {
     const selectedKey = localDayKey(selectedDate);
+    const excludes = resolveCalendarExcludeConfig();
     return events
-      .filter((e) => eventOccupiedDayKeys(e).includes(selectedKey))
-      .sort((a, b) => a.start.localeCompare(b.start));
+      .filter((e) => eventCoversLocalDay(e, selectedKey) && !isExcludedCalendarEvent(e, excludes))
+      .sort((a, b) => (a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.start.localeCompare(b.start)));
   }, [events, selectedDate]);
 
   // Group the next 7 days of events for the Classic "This Week" column
   // (starts tomorrow — today is covered by the Today column)
   const weekEvents = useMemo(() => {
     const start = addDays(startOfDay(new Date()), 1);
+    const excludes = resolveCalendarExcludeConfig();
+    const visibleEvents = events.filter((e) => !isExcludedCalendarEvent(e, excludes));
     return Array.from({ length: 7 }, (_, i) => {
       const day = addDays(start, i);
       const dayKey = localDayKey(day);
-      const dayEvents = events
-        .filter((e) => eventOccupiedDayKeys(e).includes(dayKey))
-        .sort((a, b) => a.start.localeCompare(b.start));
+      const dayEvents = visibleEvents
+        .filter((e) => eventCoversLocalDay(e, dayKey))
+        .sort((a, b) => (a.allDay !== b.allDay ? (a.allDay ? -1 : 1) : a.start.localeCompare(b.start)));
       return { day, events: dayEvents };
     });
   }, [events]);
