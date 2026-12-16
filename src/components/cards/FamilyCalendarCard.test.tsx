@@ -126,4 +126,78 @@ describe('FamilyCalendarCard', () => {
     expect(container.querySelector('.dash-member-col--family-default')).toBeInTheDocument();
     expect(container.querySelector('.dash-member-col--other')).toBeNull();
   });
+
+  it('strips redundant child prefixes, suffixes, and BAAZ/NAAZ eyebrows inside each member column', () => {
+    const familyMember: FamilyMember = {
+      id: 'm3',
+      name: 'Family',
+      avatar: '🧑',
+      color: '#3b82f6',
+      role: 'parent',
+      calendar_entity: 'calendar.family_hub',
+    };
+    const baazEvent: CalendarEvent = {
+      id: 'evt-baaz-1',
+      title: 'Baazi - Dress-up: Jingle Bell Rock',
+      start: '2999-12-15',
+      end: '2999-12-16',
+      allDay: true,
+      calendarId: 'calendar.baaz',
+      calendarName: 'BAAZ',
+      color: '#3b82f6',
+    };
+    const naazEvent1: CalendarEvent = {
+      id: 'evt-naaz-1',
+      title: 'Naaz - Holiday Spirit Week',
+      start: '2999-12-15',
+      end: '2999-12-16',
+      allDay: true,
+      calendarId: 'calendar.naaz',
+      calendarName: 'NAAZ',
+      color: '#ec4899',
+    };
+    const naazEvent2: CalendarEvent = {
+      id: 'evt-naaz-2',
+      title: 'Buttered Noodles (Gurnaaz)',
+      start: '2999-12-15',
+      end: '2999-12-16',
+      allDay: true,
+      calendarId: 'calendar.naaz',
+      calendarName: 'NAAZ',
+      color: '#ec4899',
+    };
+    const familyEvent: CalendarEvent = {
+      id: 'evt-fam-1',
+      title: 'SJ Campus - PS/PK Progress Reports Home',
+      start: '2999-12-15',
+      end: '2999-12-16',
+      allDay: true,
+      calendarId: 'calendar.family_hub',
+      calendarName: 'FAMILY HUB',
+      color: '#f59e0b',
+    };
+
+    const { container } = render(
+      <FamilyCalendarCard
+        config={{}}
+        context={makeContext({
+          members: [...MEMBERS, familyMember],
+          byMember: new Map<string, CalendarEvent[]>([
+            ['m1', [baazEvent]],
+            ['m2', [naazEvent1, naazEvent2]],
+            ['m3', [familyEvent]],
+          ]),
+          other: [],
+        })}
+      />,
+    );
+
+    expect(screen.getByText('Dress-up: Jingle Bell Rock')).toBeInTheDocument();
+    expect(screen.getByText('Holiday Spirit Week')).toBeInTheDocument();
+    expect(screen.getByText('Buttered Noodles')).toBeInTheDocument();
+    expect(screen.getByText('SJ Campus - PS/PK Progress Reports Home')).toBeInTheDocument();
+
+    const eyebrows = Array.from(container.querySelectorAll('.event-card-calendar')).map((el) => el.textContent);
+    expect(eyebrows).toEqual(['FAMILY HUB']);
+  });
 });

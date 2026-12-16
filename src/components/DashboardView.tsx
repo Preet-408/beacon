@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from 'react';
 import { isSameDay, startOfDay, addDays } from 'date-fns';
 import { CalendarEvent, WeatherData } from '../types';
 import { Chore, FamilyMember, isChoreAssignedTo } from '../types/family';
@@ -69,6 +69,8 @@ interface DashboardViewProps {
   initialEditMode?: boolean;
   /** Notifies the parent when dashboard edit mode enters or exits. */
   onEditModeChange?: (editing: boolean) => void;
+  /** Compact quick-add control docked into the mobile top header beside date/weather. */
+  mobileHeaderAction?: ReactNode;
 }
 
 function GrocySidebarCards({ expiring, missing }: { expiring: boolean; missing: boolean }) {
@@ -121,6 +123,7 @@ export function DashboardView({
   canEditDashboard,
   initialEditMode = false,
   onEditModeChange,
+  mobileHeaderAction,
 }: DashboardViewProps) {
   const { t } = useTranslation();
   const [now, setNow] = useState(new Date());
@@ -214,6 +217,7 @@ export function DashboardView({
     events,
     weather,
     onWeatherClick,
+    mobileHeaderAction,
     onEventClick,
     members,
     selectedMemberFilter,

@@ -50,7 +50,7 @@ const PILL_BAR_PRIMARY_IDS: readonly HideableTab[] = [
   'grocery',
 ];
 
-const PILL_BAR_LABEL_OVERRIDES: Partial<Record<HideableTab, TranslationKey>> = {
+const NAV_LABEL_OVERRIDES: Partial<Record<HideableTab, TranslationKey>> = {
   dashboard: 'common.today',
   grocery: 'dashboard.shopping',
 };
@@ -92,9 +92,13 @@ export function Sidebar({
 
   const navItems = NAV_ITEMS.filter((item) => !isTabHidden(hiddenTabs, item.id));
   const mobileSplit = splitMobileTabs(navItems.map((item) => item.id));
-  const mobileTabItems = navItems.filter((item) => mobileSplit.bar.includes(item.id));
+  const mobileTabItems = mobileSplit.bar
+    .map((id) => navItems.find((item) => item.id === id))
+    .filter((item): item is NavItem => item !== undefined);
   const mobileOverflowItems = navItems.filter((item) => mobileSplit.more.includes(item.id));
   const showMore = mobileOverflowItems.length > 0 || showSettings;
+  const mobileOverflowActive = mobileOverflowItems.some((item) => item.id === activeView)
+    || (showSettings && activeView === 'settings');
 
   const usePillBar = navStyle === 'pill-bar' && position !== 'bottom';
   const pillPrimaryItems = PILL_BAR_PRIMARY_IDS
@@ -142,7 +146,7 @@ export function Sidebar({
         >
           <div className="sidebar-pill-track">
             {pillPrimaryItems.map((item) => {
-              const label = t(PILL_BAR_LABEL_OVERRIDES[item.id] ?? item.labelKey);
+              const label = t(NAV_LABEL_OVERRIDES[item.id] ?? item.labelKey);
               const isActive = activeView === item.id;
               return (
                 <button
@@ -257,25 +261,31 @@ export function Sidebar({
 
       {/* Mobile bottom tab bar (hidden on desktop via CSS) */}
       <nav className="mobile-tab-bar" aria-label={t('nav.mainNavigation')}>
-        {mobileTabItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`mobile-tab ${activeView === item.id ? 'mobile-tab--active' : ''}`}
-            onClick={() => handleMobileNav(item.id)}
-            aria-label={t(item.labelKey)}
-          >
-            {item.icon}
-            <span className="mobile-tab-label">{t(item.labelKey)}</span>
-          </button>
-        ))}
+        {mobileTabItems.map((item) => {
+          const label = t(NAV_LABEL_OVERRIDES[item.id] ?? item.labelKey);
+          const isActive = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-tab ${isActive ? 'mobile-tab--active' : ''}`}
+              onClick={() => handleMobileNav(item.id)}
+              aria-label={label}
+              aria-current={isActive ? 'page' : undefined}
+            >
+              {item.icon}
+              <span className="mobile-tab-label">{label}</span>
+            </button>
+          );
+        })}
         {/* More button */}
         {showMore && (
         <button
           type="button"
-          className={`mobile-tab ${mobileMoreOpen ? 'mobile-tab--active' : ''}`}
+          className={`mobile-tab ${mobileMoreOpen || mobileOverflowActive ? 'mobile-tab--active' : ''}`}
           onClick={() => setMobileMoreOpen((prev) => !prev)}
           aria-label={t('nav.more')}
+          aria-expanded={mobileMoreOpen}
         >
           <MoreHorizontal size={ICON_SIZE} strokeWidth={STROKE_WIDTH} />
           <span className="mobile-tab-label">{t('nav.more')}</span>
@@ -301,17 +311,20 @@ export function Sidebar({
                   <X size={20} strokeWidth={2} />
                 </button>
               </div>
-              {mobileOverflowItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`mobile-more-item ${activeView === item.id ? 'mobile-more-item--active' : ''}`}
-                  onClick={() => handleMobileNav(item.id)}
-                >
-                  {item.icon}
-                  <span>{t(item.labelKey)}</span>
-                </button>
-              ))}
+              {mobileOverflowItems.map((item) => {
+                const label = t(NAV_LABEL_OVERRIDES[item.id] ?? item.labelKey);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`mobile-more-item ${activeView === item.id ? 'mobile-more-item--active' : ''}`}
+                    onClick={() => handleMobileNav(item.id)}
+                  >
+                    {item.icon}
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
               {showSettings && (
               <button
                 type="button"

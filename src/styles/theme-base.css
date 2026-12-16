@@ -727,6 +727,24 @@
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
+@media (min-width: 769px) {
+  [data-theme-id="resident-glass"] .dash-family-grid {
+    grid-template-rows: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  [data-theme-id="resident-glass"] .dash-member-col:not(.dash-member-col--other) {
+    min-height: 260px;
+    max-height: 100%;
+    align-self: start;
+  }
+
+  [data-theme-id="resident-glass"] .dash-family-grid:has(.dash-member-col--other) {
+    grid-template-rows: minmax(0, auto) auto;
+    align-content: start;
+  }
+}
+
 [data-theme-id="resident-glass"] .dash-member-col,
 [data-theme-id="resident-glass"] .dash-sidebar-section,
 [data-theme-id="resident-glass"] .dash-classic-col:not(.dash-classic-sidebar),
@@ -871,6 +889,12 @@
 
   [data-theme-id="resident-glass"] .beacon--nav-pill-bar .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar {
     padding: 2px;
+  }
+
+  [data-theme-id="resident-glass"] .dash-sidebar-stack-item:last-child,
+  [data-theme-id="resident-glass"] .dashboard:not(.dashboard--advanced):not(.dashboard--compact) > .dash-sidebar > .dash-sidebar-section:last-child {
+    flex: 0 1 auto;
+    min-height: 0;
   }
 }
 

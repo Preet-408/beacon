@@ -91,4 +91,24 @@ describe('NextUpCard', () => {
     expect(dot.style.backgroundColor).toBe('rgb(236, 72, 153)'); // GURNAAZ_COLOR #ec4899
     expect(GURNAAZ_COLOR).toBe('#ec4899');
   });
+
+  it('strips redundant child-name prefix when the child name is shown beside the title', () => {
+    render(
+      <NextUpCard
+        events={[
+          makeFutureEvent({
+            id: 'baaz-dress',
+            title: 'Baazi - Dress-up: Jingle Bell Rock',
+            calendarId: 'calendar.baaz',
+            calendarName: 'Baaz',
+          }),
+        ]}
+        members={MEMBERS}
+        timeFormat="12h"
+      />,
+    );
+
+    expect(screen.getByText('Dress-up: Jingle Bell Rock')).toBeInTheDocument();
+    expect(screen.getByText(/Gurbaaz/)).toBeInTheDocument();
+  });
 });

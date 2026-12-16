@@ -22,11 +22,11 @@ function mobileTabLabels(mobile: HTMLElement): string[] {
 }
 
 describe('Sidebar hidden tabs', () => {
-  it('shows every tab when nothing is hidden', () => {
+  it('shows every tab when nothing is hidden and unifies phone labels with the pill bar', () => {
     const { desktop, mobile } = renderSidebar();
     expect(within(desktop).getByRole('button', { name: 'Music' })).toBeInTheDocument();
     expect(within(desktop).getByRole('button', { name: 'Photos' })).toBeInTheDocument();
-    expect(mobileTabLabels(mobile)).toEqual(['Dashboard', 'Calendar', 'Chores', 'Music', 'More']);
+    expect(mobileTabLabels(mobile)).toEqual(['Today', 'Calendar', 'Tasks', 'Meals', 'More']);
   });
 
   it('leaves hidden tabs out of the sidebar and keeps Settings', () => {
@@ -36,24 +36,35 @@ describe('Sidebar hidden tabs', () => {
     expect(within(desktop).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
-  it('gives a hidden tab\'s bottom-bar slot to the next tab and leaves it out of More', () => {
-    const { mobile } = renderSidebar(['music', 'photos']);
-    expect(mobileTabLabels(mobile)).toEqual(['Dashboard', 'Calendar', 'Chores', 'Lists', 'More']);
+  it('gives a hidden tab\'s bottom-bar slot to the next tab and leaves hidden tabs out of More', () => {
+    const { mobile } = renderSidebar(['meals', 'music']);
+    expect(mobileTabLabels(mobile)).toEqual(['Today', 'Calendar', 'Tasks', 'Chores', 'More']);
 
     fireEvent.click(within(mobile).getByRole('button', { name: 'More' }));
     const menu = mobile.querySelector('.mobile-more-menu') as HTMLElement;
     expect(within(menu).queryByText('Music')).toBeNull();
-    expect(within(menu).queryByText('Photos')).toBeNull();
-    expect(within(menu).getByText('Meals')).toBeInTheDocument();
+    expect(within(menu).queryByText('Meals')).toBeNull();
+    expect(within(menu).getByText('Shopping')).toBeInTheDocument();
     expect(within(menu).getByText('Settings')).toBeInTheDocument();
+  });
+
+  it('highlights More on mobile when an overflow view is active', () => {
+    const { container } = render(
+      <Sidebar
+        activeView="grocery"
+        onChangeView={vi.fn()}
+      />,
+    );
+    const mobile = container.querySelector('.mobile-tab-bar') as HTMLElement;
+    expect(within(mobile).getByRole('button', { name: 'More' })).toHaveClass('mobile-tab--active');
   });
 
   it('drops the More button when it would be empty', () => {
     const { mobile } = renderSidebar(
-      ['grocery', 'meals', 'tasks', 'leaderboard', 'rewards', 'music', 'photos', 'timer', 'weather'],
+      ['chores', 'grocery', 'leaderboard', 'rewards', 'music', 'photos', 'timer', 'weather'],
       false,
     );
-    expect(mobileTabLabels(mobile)).toEqual(['Dashboard', 'Calendar', 'Chores']);
+    expect(mobileTabLabels(mobile)).toEqual(['Today', 'Calendar', 'Tasks', 'Meals']);
   });
 });
 

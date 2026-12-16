@@ -78,7 +78,12 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
                 </div>
               ) : (
                 memberEvents.map((event) => (
-                  <EventCard key={event.id} event={event} onClick={onEventClick} />
+                  <EventCard
+                    key={event.id}
+                    event={event}
+                    columnMemberName={member.name}
+                    onClick={onEventClick}
+                  />
                 ))
               )}
             </div>

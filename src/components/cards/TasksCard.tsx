@@ -5,16 +5,17 @@ import type { TaskmateUser } from '../../types/taskmate';
 import { useTranslation } from '../../i18n';
 import { CardScrollArea } from './CardScrollArea';
 
-/** Sidebar "Tasks" section — HA todo items (optionally grouped by TaskMate user), or chores checklist fallback. */
+/** Sidebar "Tasks" section — prefers family chores (or TaskMate child chore lists), falling back to explicit chore/task todos. */
 export function TasksCard({ context }: DashboardCardProps) {
   const { t } = useTranslation();
   const { todoItems, onToggleTodo, taskmateUsers, filteredChores, completedChoreIds, onToggleChore, members, guestCheckedChoreIds } = context;
+  const showTaskGroups = todoItems.length > 0 && (taskmateUsers.length > 0 || filteredChores.length === 0);
 
   return (
     <section className="dash-sidebar-section dash-sidebar-section--tasks">
       <h3 className="dash-sidebar-heading">{t('dashboard.tasks')}</h3>
       <CardScrollArea>
-        {todoItems.length > 0 ? (
+        {showTaskGroups ? (
           <TaskGroups items={todoItems} users={taskmateUsers} onToggleTodo={onToggleTodo} />
         ) : (
           <TaskChecklist

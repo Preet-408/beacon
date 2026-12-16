@@ -3,14 +3,17 @@ import { format, parseISO } from 'date-fns';
 import { CalendarEvent, getPastelColor, getFullColor } from '../types';
 import { localDayKey } from '../api/date-keys';
 import { eventLocalDayRange } from '../utils/month-grid';
+import { formatMemberEventTitle, isRedundantCalendarLabel } from '../utils/event-display';
 import { useTranslation } from '../i18n';
 
 interface EventCardProps {
   event: CalendarEvent;
   onClick?: (event: CalendarEvent) => void;
+  /** When rendered inside a member's column, strip redundant member prefixes/suffixes and matching calendar eyebrow. */
+  columnMemberName?: string;
 }
 
-export function EventCard({ event, onClick }: EventCardProps) {
+export function EventCard({ event, onClick, columnMemberName }: EventCardProps) {
   const { t, dateLocale } = useTranslation();
   const pastel = getPastelColor(event.color);
   const full = getFullColor(event.color);
@@ -26,6 +29,12 @@ export function EventCard({ event, onClick }: EventCardProps) {
     ? t('common.allDay')
     : `${format(parseISO(event.start), 'h:mm a', { locale: dateLocale })} - ${format(parseISO(event.end), 'h:mm a', { locale: dateLocale })}`;
 
+  const displayTitle = columnMemberName
+    ? formatMemberEventTitle(event.title, columnMemberName)
+    : event.title;
+  const showCalendarLabel = Boolean(event.calendarName)
+    && (!columnMemberName || !isRedundantCalendarLabel(event.calendarName, columnMemberName));
+
   return (
     <div
       className={`event-card ${onClick ? 'event-card--clickable' : ''} ${isPast ? 'event-card--past' : ''}`}
@@ -39,8 +48,8 @@ export function EventCard({ event, onClick }: EventCardProps) {
       tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(event); } } : undefined}
     >
-      <span className="event-card-calendar">{event.calendarName}</span>
-      <span className="event-card-title">{event.title}</span>
+      {showCalendarLabel && <span className="event-card-calendar">{event.calendarName}</span>}
+      <span className="event-card-title">{displayTitle}</span>
       {event.location && <span className="event-card-location">{event.location}</span>}
       <span className="event-card-time">{timeLabel}</span>
     </div>

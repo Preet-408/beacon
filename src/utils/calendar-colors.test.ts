@@ -16,6 +16,7 @@ describe('kid/person color mapping (single source of truth)', () => {
     expect(GURBAAZ_COLOR).toBe('#3b82f6');
     expect(resolvePersonColor('Gurbaaz')).toBe(GURBAAZ_COLOR);
     expect(resolvePersonColor('Baaz')).toBe(GURBAAZ_COLOR);
+    expect(resolvePersonColor('Baazi - Dress-up')).toBe(GURBAAZ_COLOR);
     expect(resolvePersonColor('calendar.baaz')).toBe(GURBAAZ_COLOR);
     expect(resolvePersonColor('calendar.gurbaaz_outlook')).toBe(GURBAAZ_COLOR);
     expect(resolvePersonColor("Baaz's Soccer")).toBe(GURBAAZ_COLOR);
