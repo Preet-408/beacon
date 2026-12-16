@@ -17,15 +17,20 @@ export function useDashboardTasks(connected: boolean, groceryListIds: string[] =
   const { users, listByUser, completions } = useTaskmate(connected);
   const [haItems, setHaItems] = useState<Omit<DashboardTodoItem, 'userId'>[]>([]);
 
-  // Fetch HA todo items for task-type lists
+  const taskmateListKey = Object.keys(listByUser).sort().join('\0');
+  const taskmateListIds = useMemo(
+    () => (taskmateListKey ? taskmateListKey.split('\0') : []),
+    [taskmateListKey],
+  );
+
+  // Fetch HA todo items strictly for chore / family-task lists (plus TaskMate child lists)
   useEffect(() => {
     if (!connected && !hasToken()) return;
 
     async function fetchTasks() {
       try {
-        // Get the non-grocery HA todo entities, prioritizing explicit task/to-do lists
         const states = await haFetch('/api/states') as HaTodoState[];
-        const todoEntities = selectTaskTodoEntities(states, groceryListIds);
+        const todoEntities = selectTaskTodoEntities(states, groceryListIds, taskmateListIds);
 
         // Fetch items from up to 3 task lists
         const items: Omit<DashboardTodoItem, 'userId'>[] = [];
@@ -56,7 +61,7 @@ export function useDashboardTasks(connected: boolean, groceryListIds: string[] =
     fetchTasks();
     const interval = setInterval(fetchTasks, 60_000);
     return () => clearInterval(interval);
-  }, [connected, groceryListIds]);
+  }, [connected, groceryListIds, taskmateListIds]);
 
   const items: DashboardTodoItem[] = useMemo(() => {
     const local: DashboardTodoItem[] = localTasks
@@ -140,49 +145,78 @@ const WISHLIST_KEYWORDS = [
   'wish list', 'wishlist', 'santa', 'gift list', 'christmas list',
 ];
 
-const EXPLICIT_TASK_KEYWORDS = [
-  'to-do', 'to_do', 'todo', 'task', 'chore', 'errand',
+const NON_CHORE_LIST_KEYWORDS = [
+  'travel', 'packing', 'pack list', 'luggage', 'vacation', 'trip',
+  'reminder', 'notes', 'memo', 'bucket list', 'movie', 'watch list',
+  'watchlist', 'reading list', 'read list',
 ];
 
+const CHORE_LIST_RE = /(?:^|[^a-z0-9])chores?(?:$|[^a-z0-9])/i;
+const FAMILY_TASK_LIST_RE =
+  /(?:^|[^a-z0-9])(?:family|household|home|kids?|children|beacon)[\s_-]+(?:tasks?|to[\s_-]?dos?|chores?)(?:$|[^a-z0-9])/i;
+
 /**
- * Returns true when an HA todo entity represents a grocery/shopping list or a
- * gift/Santa wish list rather than household tasks.
+ * Returns true when an HA todo entity represents a grocery/shopping list,
+ * gift/Santa wish list, travel/packing list, or personal reminders/notes list
+ * rather than household chores or family tasks.
  */
 export function isNonTaskTodoEntity(entityId: string, friendlyName?: string): boolean {
   const combined = `${entityId} ${friendlyName ?? ''}`.toLowerCase();
   if (GROCERY_KEYWORDS.some((kw) => combined.includes(kw))) return true;
   if (WISHLIST_KEYWORDS.some((kw) => combined.includes(kw))) return true;
+  if (NON_CHORE_LIST_KEYWORDS.some((kw) => combined.includes(kw))) return true;
   return false;
 }
 
-function isExplicitTaskList(entityId: string, friendlyName?: string): boolean {
-  // Every entity id starts with "todo.", so ignore the domain prefix.
-  const combined = `${entityId.replace(/^todo\./, "")} ${friendlyName ?? ''}`.toLowerCase();
-  return EXPLICIT_TASK_KEYWORDS.some((kw) => combined.includes(kw));
+/**
+ * Returns true when an HA todo entity explicitly represents a family/kids
+ * chores or household tasks list (excluding unfiltered personal/Alexa to-do
+ * and packing lists).
+ */
+export function isChoreOrFamilyTaskEntity(entityId: string, friendlyName?: string): boolean {
+  if (isNonTaskTodoEntity(entityId, friendlyName)) return false;
+  const slug = entityId.replace(/^todo\./, '');
+  const combined = `${slug} ${friendlyName ?? ''}`;
+  return CHORE_LIST_RE.test(combined) || FAMILY_TASK_LIST_RE.test(combined);
+}
+
+function taskListPriority(
+  entityId: string,
+  friendlyName: string,
+  taskmateSet: ReadonlySet<string>,
+): number {
+  if (taskmateSet.has(entityId)) return 3;
+  const slug = entityId.replace(/^todo\./, '');
+  if (CHORE_LIST_RE.test(`${slug} ${friendlyName}`)) return 2;
+  return 1;
 }
 
 /**
  * Selects up to 3 Home Assistant `todo.*` entities for the dashboard Tasks
- * card. Always filters out unavailable lists, explicitly configured grocery
- * lists, grocery/shopping lists by id or friendly name, and gift/wish lists,
- * sorting explicit to-do/task lists first.
+ * card, scoped strictly to TaskMate child chore lists and explicit family
+ * chores/tasks lists. Always filters out unavailable lists, grocery/shopping
+ * lists, wish lists, travel/packing lists, and unfiltered personal/Alexa
+ * reminder or generic to-do lists.
  */
 export function selectTaskTodoEntities(
   states: readonly HaTodoState[],
   groceryListIds: readonly string[] = [],
+  taskmateListIds: readonly string[] = [],
 ): HaTodoState[] {
+  const taskmateSet = new Set(taskmateListIds);
   const eligible = states.filter((s) => {
     if (!s.entity_id.startsWith('todo.') || s.state === 'unavailable') return false;
     if (groceryListIds.includes(s.entity_id)) return false;
+    if (taskmateSet.has(s.entity_id)) return true;
     const name = typeof s.attributes.friendly_name === 'string' ? s.attributes.friendly_name : '';
-    return !isNonTaskTodoEntity(s.entity_id, name);
+    return isChoreOrFamilyTaskEntity(s.entity_id, name);
   });
 
   return [...eligible]
     .sort((a, b) => {
       const aName = typeof a.attributes.friendly_name === 'string' ? a.attributes.friendly_name : '';
       const bName = typeof b.attributes.friendly_name === 'string' ? b.attributes.friendly_name : '';
-      return Number(isExplicitTaskList(b.entity_id, bName)) - Number(isExplicitTaskList(a.entity_id, aName));
+      return taskListPriority(b.entity_id, bName, taskmateSet) - taskListPriority(a.entity_id, aName, taskmateSet);
     })
     .slice(0, 3);
 }

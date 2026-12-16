@@ -976,6 +976,18 @@ function BeaconApp() {
       sidebarPosition={sidebarPos}
     />
   ) : undefined;
+  const mobileHeaderOmniAdd = (activeView === 'dashboard' || activeView === 'calendar') ? (
+    <OmniAdd
+      placement="header"
+      className="omni-add--mobile-only"
+      onAddEvent={handleAddEvent}
+      allowAddEvent={guest.canSee('createEvents')}
+      onAddGroceryItem={() => setActiveView('grocery')}
+      onAddChore={() => handleChangeView('chores')}
+      onNavigateTimer={() => setActiveView('timer')}
+      sidebarPosition={sidebarPos}
+    />
+  ) : undefined;
 
   return (
     <I18nContext.Provider value={i18n}>
@@ -1048,16 +1060,19 @@ function BeaconApp() {
               onEditModeChange={(editing) => {
                 if (!editing) setDashboardEditRequested(false);
               }}
+              mobileHeaderAction={mobileHeaderOmniAdd}
             />
-            <OmniAdd
-              onAddEvent={handleAddEvent}
-              allowAddEvent={guest.canSee('createEvents')}
-              onAddGroceryItem={() => setActiveView('grocery')}
-              onAddChore={() => handleChangeView('chores')}
-              onNavigateTimer={() => setActiveView('timer')}
-              sidebarPosition={sidebarPos}
-              className={dockOmniAddInHeader ? 'omni-add--mobile-only' : undefined}
-            />
+            {!dockOmniAddInHeader && (
+              <OmniAdd
+                onAddEvent={handleAddEvent}
+                allowAddEvent={guest.canSee('createEvents')}
+                onAddGroceryItem={() => setActiveView('grocery')}
+                onAddChore={() => handleChangeView('chores')}
+                onNavigateTimer={() => setActiveView('timer')}
+                sidebarPosition={sidebarPos}
+                className="omni-add--desktop-only"
+              />
+            )}
             {wallChrome.showFloatingImport && (
               <button
                 type="button"
@@ -1171,6 +1186,7 @@ function BeaconApp() {
                   </button>
                 )}
                 <Clock />
+                {mobileHeaderOmniAdd}
               </div>
             </header>
 
@@ -1229,16 +1245,18 @@ function BeaconApp() {
               />
             </div>
 
-            {/* Omni-Add FAB */}
-            <OmniAdd
-              onAddEvent={handleAddEvent}
-              allowAddEvent={guest.canSee('createEvents')}
-              onAddGroceryItem={() => setActiveView('grocery')}
-              onAddChore={() => handleChangeView('chores')}
-              onNavigateTimer={() => setActiveView('timer')}
-              sidebarPosition={sidebarPos}
-              className={dockOmniAddInHeader ? 'omni-add--mobile-only' : undefined}
-            />
+            {/* Omni-Add FAB (desktop rail mode only; pill-bar and mobile dock + into the top header) */}
+            {!dockOmniAddInHeader && (
+              <OmniAdd
+                onAddEvent={handleAddEvent}
+                allowAddEvent={guest.canSee('createEvents')}
+                onAddGroceryItem={() => setActiveView('grocery')}
+                onAddChore={() => handleChangeView('chores')}
+                onNavigateTimer={() => setActiveView('timer')}
+                sidebarPosition={sidebarPos}
+                className="omni-add--desktop-only"
+              />
+            )}
           </>
         )}
       </div>

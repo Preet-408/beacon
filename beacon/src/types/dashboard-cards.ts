@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { CalendarEvent, WeatherData } from '../types';
 import { Chore, FamilyMember } from './family';
 import type { MealieEntry } from '../api/mealie';
@@ -63,6 +63,8 @@ export interface DashboardCardContext {
   events: CalendarEvent[];
   weather: WeatherData | null;
   onWeatherClick?: () => void;
+  /** Compact quick-add control docked into the mobile top header beside date/weather. */
+  mobileHeaderAction?: ReactNode;
   onEventClick?: (event: CalendarEvent) => void;
   members: FamilyMember[];
   selectedMemberFilter: string | null;

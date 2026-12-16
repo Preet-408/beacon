@@ -651,7 +651,8 @@ a:focus:not(:focus-visible) {
   padding: 0 24px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
-  z-index: 10;
+  position: relative;
+  z-index: 30;
 }
 
 .header-left {
@@ -2176,6 +2177,10 @@ a:focus:not(:focus-visible) {
 
   .header-family-name {
     font-size: 1.1rem;
+  }
+
+  .header-right {
+    gap: 8px;
   }
 
   /* --- Calendar body spacing --- */

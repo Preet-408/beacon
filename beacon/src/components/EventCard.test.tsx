@@ -97,4 +97,42 @@ describe('EventCard', () => {
     );
     expect(container.querySelector('.event-card')).not.toHaveClass('event-card--past');
   });
+
+  it('strips redundant child prefixes, suffixes, and matching eyebrows when columnMemberName is provided', () => {
+    const { container, rerender } = render(
+      <EventCard
+        columnMemberName="Gurbaaz"
+        event={makeEvent({
+          title: 'Baazi - Dress-up: Jingle Bell Rock',
+          calendarName: 'Baaz',
+        })}
+      />,
+    );
+    expect(screen.getByText('Dress-up: Jingle Bell Rock')).toBeInTheDocument();
+    expect(container.querySelector('.event-card-calendar')).toBeNull();
+
+    rerender(
+      <EventCard
+        columnMemberName="Gurnaaz"
+        event={makeEvent({
+          title: 'Buttered Noodles (Gurnaaz)',
+          calendarName: 'Naaz',
+        })}
+      />,
+    );
+    expect(screen.getByText('Buttered Noodles')).toBeInTheDocument();
+    expect(container.querySelector('.event-card-calendar')).toBeNull();
+
+    rerender(
+      <EventCard
+        columnMemberName="Family"
+        event={makeEvent({
+          title: 'SJ Campus - Step Up / Preview Days',
+          calendarName: 'Family Hub',
+        })}
+      />,
+    );
+    expect(screen.getByText('Family Hub')).toBeInTheDocument();
+    expect(screen.getByText('SJ Campus - Step Up / Preview Days')).toBeInTheDocument();
+  });
 });

@@ -185,9 +185,15 @@
   }
 }
 
-/* ---- Header-docked placement (wall kiosk / HA ingress top pill bar) ---- */
+/* ---- Header-docked placement (wall kiosk / HA ingress top pill bar & mobile top header) ---- */
 @media (min-width: 769px) {
   .omni-add--mobile-only {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .omni-add--desktop-only {
     display: none;
   }
 }
@@ -263,4 +269,15 @@
   font-size: 0.85rem;
   font-weight: 500;
   text-shadow: none;
+}
+
+@media (max-width: 768px) {
+  .omni-add--header .omni-add-fab {
+    width: 40px;
+    height: 40px;
+  }
+
+  .omni-add--header .omni-add-fab-icon {
+    font-size: 1.4rem;
+  }
 }

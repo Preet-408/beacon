@@ -18,12 +18,12 @@ export interface PersonColorRule {
 export const KID_COLOR_RULES: readonly PersonColorRule[] = [
   {
     canonicalName: 'Gurbaaz',
-    aliases: ['gurbaaz', 'baaz'],
+    aliases: ['gurbaaz', 'baaz', 'baazi'],
     color: GURBAAZ_COLOR,
   },
   {
     canonicalName: 'Gurnaaz',
-    aliases: ['gurnaaz', 'naaz'],
+    aliases: ['gurnaaz', 'naaz', 'naazi'],
     color: GURNAAZ_COLOR,
   },
 ];

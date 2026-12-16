@@ -8,6 +8,7 @@ import {
   resolveEventColor,
 } from '../utils/calendar-colors';
 import { deduplicateEvents } from '../utils/event-dedupe';
+import { formatMemberEventTitle } from '../utils/event-display';
 
 interface NextUpCardProps {
   events: CalendarEvent[];
@@ -68,6 +69,7 @@ export function NextUpCard({ events, members, timeFormat }: NextUpCardProps) {
       {sameStart.map((e, idx) => {
         const accent = accents[idx];
         const person = who(e);
+        const displayTitle = person ? formatMemberEventTitle(e.title, person) : e.title;
         return (
           <div key={e.id} className="next-up-title">
             <span
@@ -75,7 +77,7 @@ export function NextUpCard({ events, members, timeFormat }: NextUpCardProps) {
               style={{ backgroundColor: accent }}
               aria-hidden="true"
             />
-            <span>{e.title}</span>
+            <span>{displayTitle}</span>
             {person && (
               <span className="next-up-who" style={{ color: accent }}>
                 {' '}— {person}

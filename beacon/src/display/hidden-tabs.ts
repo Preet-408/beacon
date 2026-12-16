@@ -28,8 +28,8 @@ type NavView = HideableTab | 'settings';
 /** Slots in the phone's bottom tab bar, before the More button. */
 export const MOBILE_TAB_SLOTS = 4;
 
-/** Tabs that get the bottom-bar slots first, when they are shown. */
-const MOBILE_TAB_PREFERENCE: readonly NavView[] = ['dashboard', 'calendar', 'chores', 'music'];
+/** Tabs that get the bottom-bar slots first, matching the top pill bar order. */
+const MOBILE_TAB_PREFERENCE: readonly NavView[] = ['dashboard', 'calendar', 'tasks', 'meals'];
 
 /**
  * Known ids only, each once, in sidebar order. At least one tab stays
@@ -50,18 +50,24 @@ export function isTabHidden(hidden: readonly string[], view: NavView): boolean {
 
 /**
  * Split the shown tabs between the phone's bottom bar and its More menu.
- * The usual four keep their slots while shown; a hidden one's slot goes to
- * the next shown tab in sidebar order. Both lists keep sidebar order.
+ * The primary four keep their unified pill-bar order (`Today | Calendar | Tasks | Meals`);
+ * a hidden tab's slot goes to the next shown tab in sidebar order. Overflow keeps sidebar order.
  */
 export function splitMobileTabs<T extends NavView>(
   visible: readonly T[],
   slots: number = MOBILE_TAB_SLOTS,
 ): { bar: T[]; more: T[] } {
-  const preferred = visible.filter((id) => MOBILE_TAB_PREFERENCE.includes(id));
+  const byId = new Map<NavView, T>(visible.map((id) => [id, id]));
+  const preferred: T[] = [];
+  for (const id of MOBILE_TAB_PREFERENCE) {
+    const match = byId.get(id);
+    if (match !== undefined) preferred.push(match);
+  }
   const others = visible.filter((id) => !MOBILE_TAB_PREFERENCE.includes(id));
-  const chosen = new Set<T>([...preferred, ...others].slice(0, slots));
+  const bar = [...preferred, ...others].slice(0, slots);
+  const chosen = new Set<T>(bar);
   return {
-    bar: visible.filter((id) => chosen.has(id)),
+    bar,
     more: visible.filter((id) => !chosen.has(id)),
   };
 }

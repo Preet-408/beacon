@@ -130,6 +130,8 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  position: relative;
+  z-index: 30;
 }
 
 /* ─── TOP BAR ─── */
@@ -141,6 +143,15 @@
   flex-wrap: wrap;
   gap: 16px;
   min-width: 0;
+  position: relative;
+  z-index: 30;
+}
+
+.dash-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .dash-topbar-left {
@@ -888,6 +899,15 @@
   .dash-topbar {
     flex-wrap: wrap;
     gap: 10px 14px;
+  }
+
+  .dash-topbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .dash-topbar-right .omni-add--header {
+    margin-left: auto;
   }
 
   .dash-topbar-left {
