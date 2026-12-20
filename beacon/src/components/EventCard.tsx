@@ -11,9 +11,11 @@ interface EventCardProps {
   onClick?: (event: CalendarEvent) => void;
   /** When rendered inside a member's column, strip redundant member prefixes/suffixes and matching calendar eyebrow. */
   columnMemberName?: string;
+  /** Suppress an explicitly redundant source label in its own column only. */
+  hideCalendarLabel?: boolean;
 }
 
-export function EventCard({ event, onClick, columnMemberName }: EventCardProps) {
+export function EventCard({ event, onClick, columnMemberName, hideCalendarLabel }: EventCardProps) {
   const { t, dateLocale } = useTranslation();
   const pastel = getPastelColor(event.color);
   const full = getFullColor(event.color);
@@ -32,7 +34,7 @@ export function EventCard({ event, onClick, columnMemberName }: EventCardProps) 
   const displayTitle = columnMemberName
     ? formatMemberEventTitle(event.title, columnMemberName)
     : event.title;
-  const showCalendarLabel = Boolean(event.calendarName)
+  const showCalendarLabel = !hideCalendarLabel && Boolean(event.calendarName)
     && (!columnMemberName || !isRedundantCalendarLabel(event.calendarName, columnMemberName));
 
   return (

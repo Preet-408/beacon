@@ -4,6 +4,7 @@ import { WeatherData } from '../types';
 import { getConfig } from '../config';
 import { haFetch, hasToken } from '../api/ha-rest';
 import { DEMO_WEATHER } from '../demo/fixtures';
+import { daylightFromSunState } from '../types/weather-icons';
 
 const REFRESH_INTERVAL = 10 * 60 * 1000; // 10 minutes
 
@@ -34,6 +35,8 @@ export function useWeather(getClient: () => HomeAssistantClient | null) {
       try {
         // Try the configured entity first, then auto-discover
         let entity = null;
+        let sunState: unknown;
+        let sunLookedUp = false;
 
         if (configEntity) {
           try {
@@ -53,14 +56,23 @@ export function useWeather(getClient: () => HomeAssistantClient | null) {
             attributes: Record<string, unknown>;
           }>;
           entity = states.find(s => s.entity_id.startsWith('weather.'));
+          sunState = states.find(s => s.entity_id === 'sun.sun')?.state;
+          sunLookedUp = true;
         }
 
         if (entity) {
           const attrs = entity.attributes;
+          if (!sunLookedUp) {
+            try {
+              const sun = await haFetch('/api/states/sun.sun') as { state?: string };
+              sunState = sun?.state;
+            } catch { /* Sun integration is optional; keep weather usable. */ }
+          }
           setWeather({
             temperature: (attrs.temperature as number) ?? 0,
             temperatureUnit: (attrs.temperature_unit as string) ?? '°F',
             condition: entity.state,
+            daylight: daylightFromSunState(sunState),
             humidity: attrs.humidity as number | undefined,
             windSpeed: attrs.wind_speed as number | undefined,
             forecast: [], // forecast requires a separate service call

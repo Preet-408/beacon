@@ -84,3 +84,13 @@ describe('ClockWeatherCard', () => {
     expect(screen.getByRole('button', { name: 'Quick add' })).toBeInTheDocument();
   });
 });
+
+it('uses the actual solar horizon for partly cloudy weather rather than assuming daylight', () => {
+  const context = makeContext({ weather: { temperature: 42, temperatureUnit: '°F', condition: 'partlycloudy', daylight: false, forecast: [] } });
+  const { container, rerender } = render(<ClockWeatherCard config={{}} context={context} />);
+  expect(container.querySelector('.dash-topbar-weather-icon')).toHaveTextContent('🌙');
+  rerender(<ClockWeatherCard config={{}} context={{...context, weather: {...context.weather!, daylight: true}}} />);
+  expect(container.querySelector('.dash-topbar-weather-icon')).toHaveTextContent('⛅');
+  rerender(<ClockWeatherCard config={{}} context={{...context, weather: {...context.weather!, daylight: undefined}}} />);
+  expect(container.querySelector('.dash-topbar-weather-icon')).toHaveTextContent('⛅');
+});

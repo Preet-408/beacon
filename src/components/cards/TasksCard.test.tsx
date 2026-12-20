@@ -139,3 +139,16 @@ describe('TasksCard', () => {
     expect(screen.getByText('Daily chore 8')).toBeInTheDocument();
   });
 });
+
+it('shows explicitly labeled weekend chores only on Saturday and Sunday, regardless of the browsed date', () => {
+  const weekend: Chore = { ...CHORES[0], id: 'weekend', name: 'Weekend · Put away folded laundry', frequency: 'weekly' };
+  const ordinary: Chore = { ...CHORES[0], id: 'ordinary', name: 'Weekend plans' };
+  const context = makeContext({ now: new Date(2026, 11, 16, 12), filteredChores: [...CHORES, weekend, ordinary], selectedDate: new Date(2026, 11, 19) });
+  const { rerender } = render(<TasksCard config={{}} context={context} />);
+  expect(screen.queryByText(weekend.name)).not.toBeInTheDocument();
+  expect(screen.getByText(ordinary.name)).toBeInTheDocument();
+  rerender(<TasksCard config={{}} context={{...context, now: new Date(2026, 11, 19, 12)}} />);
+  expect(screen.getByText(weekend.name)).toBeInTheDocument();
+  rerender(<TasksCard config={{}} context={{...context, now: new Date(2026, 11, 20, 12)}} />);
+  expect(screen.getByText(weekend.name)).toBeInTheDocument();
+});

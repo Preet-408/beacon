@@ -82,6 +82,9 @@ export function FamilyCalendarCard({ config, context }: DashboardCardProps) {
                     key={event.id}
                     event={event}
                     columnMemberName={member.name}
+                    hideCalendarLabel={member.name.trim().toLowerCase() === 'family'
+                      && event.calendarName?.trim().toLowerCase() === 'family hub'
+                      && [member.calendar_entity, ...(member.additional_calendar_entities ?? [])].includes(event.calendarId)}
                     onClick={onEventClick}
                   />
                 ))

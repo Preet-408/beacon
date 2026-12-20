@@ -1,4 +1,5 @@
 import { CalendarEvent, CalendarInfo, WeatherData, CalendarColorMember, resolveCalendarColor } from '../types';
+import { daylightFromSunState } from '../types/weather-icons';
 import { withDeviceSession } from './device-session';
 
 type MessageHandler = (message: HAMessage) => void;
@@ -330,6 +331,7 @@ export class HomeAssistantClient {
       temperature: attrs.temperature as number,
       temperatureUnit: (attrs.temperature_unit as string) || '°F',
       condition: weather.state,
+      daylight: daylightFromSunState(states.find(s => s.entity_id === 'sun.sun')?.state),
       humidity: attrs.humidity as number | undefined,
       windSpeed: attrs.wind_speed as number | undefined,
       forecast: forecast.map(f => ({

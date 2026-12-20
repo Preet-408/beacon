@@ -13,6 +13,14 @@ export function TasksCard({ context }: DashboardCardProps) {
   const { t } = useTranslation();
   const { todoItems, onToggleTodo, taskmateUsers, filteredChores, completedChoreIds, onToggleChore, members, guestCheckedChoreIds } = context;
   const showTaskGroups = todoItems.length > 0 && (taskmateUsers.length > 0 || filteredChores.length === 0);
+  // The existing task list represents today, not the browsed calendar date.
+  // Explicit Weekend · labels are a family convention, not a new recurrence
+  // rule: only hide them from today's summary on weekdays. No task records,
+  // completions, points, or the dedicated Chores view are changed.
+  const day = context.now?.getDay();
+  const todayChores = day === undefined || Number.isNaN(day) || day === 0 || day === 6
+    ? filteredChores
+    : filteredChores.filter(chore => !/^Weekend\s*·\s*\S/i.test(chore.name.trim()));
 
   return (
     <section className="dash-sidebar-section dash-sidebar-section--tasks">
@@ -22,7 +30,7 @@ export function TasksCard({ context }: DashboardCardProps) {
           <TaskGroups items={todoItems} users={taskmateUsers} onToggleTodo={onToggleTodo} />
         ) : (
           <TaskChecklist
-            chores={filteredChores}
+            chores={todayChores}
             completedIds={completedChoreIds}
             onToggle={onToggleChore}
             members={members}

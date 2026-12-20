@@ -198,6 +198,6 @@ describe('FamilyCalendarCard', () => {
     expect(screen.getByText('SJ Campus - PS/PK Progress Reports Home')).toBeInTheDocument();
 
     const eyebrows = Array.from(container.querySelectorAll('.event-card-calendar')).map((el) => el.textContent);
-    expect(eyebrows).toEqual(['FAMILY HUB']);
+    expect(eyebrows).toEqual([]);
   });
 });
