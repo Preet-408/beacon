@@ -38,7 +38,12 @@ const WEATHER_ICONS: Record<string, string> = {
   exceptional: '\u26A0\uFE0F',
 };
 
-export function weatherIcon(condition: string): string {
+/** An unknown/missing horizon must not be presented as confirmed night. */
+export function daylightFromSunState(state: unknown): boolean | undefined {
+  return state === 'above_horizon' ? true : state === 'below_horizon' ? false : undefined;
+}
+export function weatherIcon(condition: string, daylight?: boolean): string {
+  if (condition === 'partlycloudy' && daylight === false) return '🌙';
   return WEATHER_ICONS[condition] || '\u{1F324}\uFE0F';
 }
 

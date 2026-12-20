@@ -51,6 +51,8 @@ export interface WeatherData {
   temperature: number;
   temperatureUnit: string;
   condition: string;
+  /** Current solar horizon when the HA sun entity reports it. */
+  daylight?: boolean;
   humidity?: number;
   windSpeed?: number;
   forecast: ForecastDay[];

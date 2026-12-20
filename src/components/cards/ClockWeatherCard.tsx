@@ -61,7 +61,7 @@ export function ClockWeatherCard({ context }: DashboardCardProps) {
               tabIndex={onWeatherClick ? 0 : undefined}
               onKeyDown={onWeatherClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') onWeatherClick(); } : undefined}
             >
-              <span className="dash-topbar-weather-icon">{weatherIcon(weather.condition)}</span>
+              <span className="dash-topbar-weather-icon">{weatherIcon(weather.condition, weather.daylight)}</span>
               <span className="dash-topbar-weather-temp">{Math.round(weather.temperature)}°</span>
               <span className="dash-topbar-weather-cond">{conditionLabel(weather.condition, t)}</span>
             </div>
