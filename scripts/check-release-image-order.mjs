@@ -148,4 +148,19 @@ if (simulated.status === 0 || simulated.stdout.includes('BUMP_COMMIT')) {
   process.exit(1);
 }
 
+// The fork may never push to upstream or release a lower installed version.
+requireIncludes('fork publish target', publish, ['ghcr.io/preet-408/beacon', 'Refusing to publish outside']);
+requireIncludes('release baseline', releaseWorkflow, ['f08fa53705f4f497c1dfe35299c046f9d6a989a6', 'git merge-base --is-ancestor', 'git tag v1.65.1']);
+requireIncludes('manual CI dispatch', ci, ['workflow_dispatch:']);
+const badNamespace = spawnSync('bash', ['scripts/publish-addon-image.sh', '1.65.2'], {
+  encoding: 'utf8', env: { ...process.env, IMAGE_NAME: 'ghcr.io/asachs01/beacon' },
+});
+if (badNamespace.status === 0 || !badNamespace.stderr.includes('Refusing to publish outside')) {
+  throw Error('Wrong registry must be rejected before Docker');
+}
+const downgrade = spawnSync('bash', ['scripts/prepare-addon-release.sh', '1.0.1'], { encoding: 'utf8' });
+if (downgrade.status === 0 || !downgrade.stderr.includes('Refusing non-increasing')) {
+  throw Error('Downgrade must fail before manifest edits or Docker');
+}
+
 console.log('Release image order check passed: failed push does not bump beacon/config.yaml');
