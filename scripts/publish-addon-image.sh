@@ -6,7 +6,11 @@
 set -euo pipefail
 
 version="${1:?version required}"
-image="${IMAGE_NAME:-ghcr.io/asachs01/beacon}"
+image="${IMAGE_NAME:-ghcr.io/preet-408/beacon}"
+if [[ "$image" != ghcr.io/preet-408/beacon ]]; then
+  echo "Refusing to publish outside the configured fork registry" >&2
+  exit 1
+fi
 build_from="${BUILD_FROM:-ghcr.io/hassio-addons/base:16.3.2}"
 
 docker buildx build \
