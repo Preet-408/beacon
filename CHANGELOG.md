@@ -1,3 +1,24 @@
+# [1.66.0](https://github.com/Preet-408/beacon/compare/v1.65.1...v1.66.0) (2026-12-21)
+
+
+### Bug Fixes
+
+* accurate day/night header, weekend tasks and family event labels ([#11](https://github.com/Preet-408/beacon/issues/11)) ([9d5591b](https://github.com/Preet-408/beacon/commit/9d5591b8aaa4d537b7dd745eff0ea726b32298ea))
+* **dashboard:** hide device-schedule events, show today-spanning events in Family, FAB clears Tasks, compact top nav inside HA ([#8](https://github.com/Preet-408/beacon/issues/8)) ([3963907](https://github.com/Preet-408/beacon/commit/3963907ce8e678716645e0e89fd32cc925ce2be4))
+* **dashboard:** right-rail Menu and Tasks cards size to content on the wall display ([1b3ccee](https://github.com/Preet-408/beacon/commit/1b3ccee7a00d65b4d3710f85de622ad549f621b7))
+* restore fork release registry and inherited version baseline ([#12](https://github.com/Preet-408/beacon/issues/12)) ([19424ed](https://github.com/Preet-408/beacon/commit/19424edc4d7fe35a60808631485e3a82114d6c78))
+* stop semantic-release commenting on upstream issue numbers ([c3ba6f3](https://github.com/Preet-408/beacon/commit/c3ba6f3474b2cdd860b35e157e255bd00b291454))
+
+
+### Features
+
+* kid-mode rewards, star history, push alerts, chore rotation, next-up card ([dd70ca7](https://github.com/Preet-408/beacon/commit/dd70ca7d4aec31edebfd615ce0d1ff49ec0c3e5d))
+* parent PIN gate for reward approvals and shop edits ([2c2c9d6](https://github.com/Preet-408/beacon/commit/2c2c9d666cac6dc1c51d74ec1a71e55db0054317))
+* **phone:** member calendar columns and weather pill fit on phones; wall-display polish (resident-glass) ([#7](https://github.com/Preet-408/beacon/issues/7)) ([4e1e87c](https://github.com/Preet-408/beacon/commit/4e1e87c8c3115b3bea45e2c960a743f432e71a94))
+* rewards shop, dashboard date-scroll fix, repoint fork ([18d6f99](https://github.com/Preet-408/beacon/commit/18d6f99eabdbf5697154c7c63c3d52bcb1b317dd))
+* **theme:** Resident Glass theme (dark glass, purple accent) matching Home Assistant; add-on default theme resident-glass, auto dark off ([5aac4b8](https://github.com/Preet-408/beacon/commit/5aac4b82ad089fe61170d3231b729de995021d9f))
+* **wall:** hide admin controls (Edit Dashboard, Import, voice keyboard) on the wall display behind settings/PIN; Resident Glass polish for member columns, empty states and event cards ([7992f40](https://github.com/Preet-408/beacon/commit/7992f409d3acf23d6d0dc32f4e8f94daac3a3f7b))
+
 ## Preet-408 fork (synced with upstream 1.65.1)
 
 Preserved fork features on top of upstream 1.65.1:
